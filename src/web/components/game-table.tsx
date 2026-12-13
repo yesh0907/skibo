@@ -40,7 +40,7 @@ interface GameTableProps {
   selectedCommand: TransportCommand | null;
   onSelect: (command: TransportCommand | null) => void;
   onCommand: (command: TransportCommand) => void;
-  onExit: () => void;
+  onExit?: () => void;
 }
 
 function top(pile: readonly number[]): number | null {
@@ -146,7 +146,7 @@ export function GameTable({
   }, [dragSource, onSelect, selectedCommand]);
 
   useEffect(() => {
-    if (view.status !== "finished") return;
+    if (view.status !== "finished" || !onExit) return;
     document.querySelector<HTMLElement>("#completion-title")?.focus();
   }, [view.status]);
 
@@ -289,7 +289,7 @@ export function GameTable({
                   ? "You cleared your stock pile."
                   : `${view.winnerName} cleared their stock pile.`
                 : view.isYourTurn
-                  ? "Drag a highlighted card onto a glowing destination."
+                  ? "Tap a card then a glowing pile, or drag it. Discard to end your turn."
                   : `Waiting for ${view.currentPlayerName}. The table refreshes automatically.`}
             </p>
           </div>
@@ -386,7 +386,7 @@ export function GameTable({
           </section>
         </section>
 
-        {view.status === "finished" && (
+        {view.status === "finished" && onExit && (
           <section
             aria-labelledby="completion-title"
             aria-modal="true"

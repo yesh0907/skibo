@@ -12,12 +12,23 @@
     "test": "bun test",
     "test:e2e": "playwright test",
     "react:doctor": "CI=1 react-doctor . --scope changed --base HEAD --blocking warning --no-score --yes",
-    "types:cf": "wrangler types --env-file .env.types"
+    "types:cf": "wrangler types --env-file .env.types",
+    "build:v2": "bun run v2/web/build.ts",
+    "dev:v2": "wrangler dev --config v2/wrangler.jsonc --port 8788 --env-file .env.types",
+    "types:v2": "wrangler types v2/worker-configuration.d.ts --config v2/wrangler.jsonc --env-interface SkiboV2Env --env-file .env.types",
+    "db:v2:local": "wrangler d1 migrations apply DB --local --config v2/wrangler.jsonc --env-file .env.types",
+    "test:v2:e2e": "playwright test --config v2/playwright.config.ts",
+    "deploy:v2": "bun run v2/check-deployment.ts && wrangler d1 migrations apply DB --remote --config v2/wrangler.jsonc && wrangler deploy --config v2/wrangler.jsonc",
+    "check:v2": "tsc --noEmit --project v2/tsconfig.json",
+    "test:v2:restart": "bun run v2/tests/restart-check.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "agents": "0.29.0",
     "clsx": "2.1.1",
+    "effect": "4.0.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sonner": "2.0.8",
@@ -36,6 +47,6 @@
     "@types/react-dom": "19.2.4",
     "react-doctor": "0.9.12",
     "typescript": "5.9.3",
-    "wrangler": "4.125.0"
+    "wrangler": "4.151.3"
   }
 }

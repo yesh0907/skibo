@@ -2,8 +2,92 @@
 
 ## Status
 
-- Current phase: Phase 5 browser hardening and playtesting
-- Current focus: exercise the parity React client with real players and harden failures found in playtesting
+- Current phase — Skibo v2 multiplayer playtesting
+- Current deployment — [skibov2](https://skibov2.yeshc.workers.dev) from `t3/rebuild-game-specs`, using `v2/wrangler.jsonc`.
+- The Phase 0–5 sections below record v1 history.
+
+## End a game early
+
+- [x] Let the host end an active round on any turn after confirmation. Return everyone to the same lobby without a winner and preserve the invite, roster and stock size.
+- [x] Check host permissions, stale game IDs and safe retries. Cover cancellation and restarting with different settings in browser tests.
+
+## Kitchen table release
+
+- [x] Apply the Previous typeface (DM Sans) and solid deck from the card study, with a warm neutral table, plain blue-grey backs, a fanned hand, stock count and separate build area.
+- [x] Replace discard inspection with two exposed ranks beneath each top discard. Preserve confirmation, keyboard controls and touch dragging.
+- [x] Check portrait and landscape bounds, including the turn indicator and next-rank labels.
+
+## Dragging, discards and invites — 2026-12-12
+
+- [x] Move a single card with captured pointer events. Keep it on its destination during confirmation and server acknowledgement. Preserve tap and keyboard controls.
+- [x] Show buried ranks beside each discard with full pile inspection for either seat. Test fast edge drops, stack order and touch placement.
+- [x] Share /game/username links and redirect legacy handles, codes and UUIDs. Remove deck totals, numbered discard labels, vibration controls, the online badge and final stock counts.
+- [x] Keep the lobby layout stable during stock changes and provide visible hover feedback on final-table controls.
+- [x] Compare three optional styles in [table studies](table-studies.html). Keep theme selection separate from the live interaction fixes.
+
+## Printed deck redesign — 2026-12-12
+
+- [x] Carry the fanned deck, locally bundled type and illustrated cards from the entry screen through the lobby, table and trophy dialog.
+- [x] Give each number range a distinct shape and colour. Separate the navy build mat from the discard preview and yellow End turn action.
+- [x] Check single-line card ranks and table fit across six viewport sizes in Chromium and WebKit. Cover touch dragging and prevent a fast confirmation from getting lost after a drop.
+
+## Single table and rematches — 2026-12-12
+
+- [x] Enforce one active seat per browser profile in D1 and resume it across tabs. Keep existing short and UUID invites usable.
+- [x] Give hosts stable /@username links. Normalize names, suffix collisions, and update the invite on host transfer.
+- [x] Show a game-over dialog with the winner and final counts. Allow the host to deal again immediately or reopen the lobby.
+- [x] Distinguish active and waiting turns with a prominent banner and desaturated personal cards. Suppress page panning during card drags.
+- [x] Refresh the lobby, table, card artwork and results with a coordinated palette and reduced-motion support.
+- [x] Deploy migration 0004 and verify both immediate rematch and lobby return with live Chromium and WebKit playthroughs.
+
+## Table and invite redesign — 2026-12-12
+
+- [x] Unique, case-insensitive seven-character invite codes, direct code entry and support for previous UUID links.
+- [x] Host-only settings and start controls at the top. Guests see the selected length. Revisions stay internal.
+- [x] Show public opponent cards, hidden hand backs, build requirements and a separate discard row below the hand.
+- [x] Preview discards from taps and drags. Require a separate End turn action and warn when the card can build.
+- [x] Animate confirmed moves with reduced-motion support. Retry rejected vibration requests on interaction or return to a visible tab.
+- [x] Exercise six-player layouts at 320×568 through 1280×720, including phone landscape, with Chromium and WebKit.
+
+## Playable v2 — 2026-12-12
+
+- [x] Integrate the existing pure engine with creator-only start, 2–6 participants, supply checks and stock presets.
+- [x] Deliver private hands, exact server-authorized play and discard, separate room/game revisions, action receipts, and turn alerts.
+- [x] Preserve the final board, return everyone to the lobby and rematch on the same link.
+- [x] Support lobby departure, creator transfer, 30-day idle expiration, bounded receipts and scheduled directory repair.
+- [x] Verify full games in Chromium and WebKit and active-game recovery after a local Worker restart.
+- [x] Apply migration 0002 and deploy the Worker, browser assets and maintenance trigger.
+- [x] Play through victory, creator transfer and a rematch on the public Worker with two isolated Chromium identities.
+- [ ] Playtest larger groups and physical-device vibration. Verify scheduled cleanup after the first idle period.
+
+## V2 evaluation — 2026-10-21
+
+Approved boundaries: React renders server-confirmed player views; a Worker authenticates and routes; D1 stores browser identities and room-directory records; each Room DO owns its participants, creator, settings, and game. Agents SDK is under evaluation for transport and connection management. Effect v4 composes application operations. The existing pure engine is preserved.
+
+- [x] Create branch `codex/skibov2`, preserving pre-existing local skill changes.
+- [x] Isolate the new Worker, D1 migration, React lobby, and generated types under `v2/`.
+- [x] Saved browser identity through an HttpOnly cookie and hashed D1 credential.
+- [x] Create/join rooms and list room links; creation attempts retain the same room ID on retry.
+- [x] Authenticate `useAgent` connections, send per-player views, and reject direct client state replacement.
+- [x] Worked Effect example: creator-only stock size, exactly 5/10/15/20/30, synchronous transactional save plus deduplication receipt, then view delivery.
+- [x] Verify two identities, private receipts, repeated/stale actions, shared-seat tabs, reconnects, and lost replies in Chromium and WebKit.
+- [x] Verify a fresh local Worker process restores the cookie identity, room membership, stock choice, and revision after all browsers close.
+- [x] Add lesson 0014 and an unsolved `start-game.exercise.ts` brief.
+- [x] Prepare branch-specific GitHub Actions deployment workflow and pass a local deployment dry run.
+- [x] Verify authenticated `cf` CLI; provision/migrate separate D1 and deploy the lobby evaluation at https://skibov2.yeshc.workers.dev. Wrangler has a separate login; its deployment received the active CLI credential only through the child-process environment.
+Deployment is manual. See the [v2 README](../v2/README.md) for current commands and runtime behavior.
+
+## Agreed v2 product behavior
+
+- Account-free browser identity stores a display name; multiple tabs share a single seat across all rooms. No cross-browser recovery.
+- Creator creates a reusable invite; clipboard failures have a visible copy fallback. Invitees choose a name only if the browser has no identity.
+- Everyone joins as a lobby participant, becoming a player when the creator starts. Creator alone chooses a stock preset and starts.
+- New arrivals cannot join during play; existing players can reconnect. Disconnects preserve seats and turns, with no auto-skip or forfeit.
+- Game completion retains the final board, then the creator may rematch or return the room to its lobby. Participants may leave there, transferring creator controls on explicit departure. Closing the browser is not departure.
+- Rooms expire after 30 days without participant visits/actions, including unfinished games.
+
+## V1 progress history
+
 - Progress:
   - established project goals and collaboration model
   - chose a CLI-first architecture

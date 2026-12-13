@@ -163,10 +163,10 @@ test("delivers private live opponent updates without polling and recovers a reco
     if (request.url().endsWith("/state")) bobSnapshotRequests += 1;
   });
   const gameId = await createTable(alice, "Alice");
-  await expect(alice.getByRole("status")).toContainText("Live updates connected.");
+  await expect(alice.getByRole("status").filter({ hasText: /live updates/i })).toContainText("Live updates connected.");
   await expect.poll(() => aliceSnapshotRequests).toBe(1);
   await joinTable(bob, gameId, "Bob");
-  await expect(bob.getByRole("status")).toContainText("Live updates connected.");
+  await expect(bob.getByRole("status").filter({ hasText: /live updates/i })).toContainText("Live updates connected.");
   await expect.poll(() => bobSnapshotRequests).toBe(1);
 
   await expect(alice.getByText("Bob")).toBeVisible();
@@ -174,13 +174,13 @@ test("delivers private live opponent updates without polling and recovers a reco
 
   await bobContext.setOffline(true);
   await bob.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await expect(bob.getByRole("status")).toContainText("Reconnecting live updates");
+  await expect(bob.getByRole("status").filter({ hasText: /live updates/i })).toContainText("Reconnecting live updates");
   await alice.getByLabel("Game length").selectOption("5");
   await alice.getByRole("button", { name: "Start game" }).click();
   await expect(alice.locator(".game-view")).toHaveAttribute("data-revision", "3");
   await bobContext.setOffline(false);
   await bob.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(bob.getByRole("status")).toContainText("Live updates connected.", {
+  await expect(bob.getByRole("status").filter({ hasText: /live updates/i })).toContainText("Live updates connected.", {
     timeout: 15_000,
   });
   await expect.poll(() => bobSnapshotRequests, { timeout: 15_000 }).toBe(2);

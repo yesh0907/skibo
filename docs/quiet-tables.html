@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skibo · Quiet tables</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 14px var(--font-sans, system-ui);
+        color: var(--foreground, inherit);
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        max-width: 840px;
+        margin: auto;
+      }
+      article {
+        container-type: inline-size;
+        min-width: 0;
+      }
+      h2 {
+        font-size: 15px;
+        font-weight: 580;
+        margin: 0 0 10px;
+        letter-spacing: -0.02em;
+      }
+      section {
+        --ink: #282e31;
+        --muted: #626b70;
+        --line: #2833411c;
+        --card: #fff;
+        --accent: #357868;
+        --a: #b45c44;
+        --b: #496d9d;
+        --c: #468572;
+        background: #f1f3f4;
+        color: var(--ink);
+        padding: 0 4.75cqw 6cqw;
+        border-radius: 5cqw;
+        font:
+          500 3.55cqw/1.2 -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        letter-spacing: -0.02em;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+      .sand {
+        --ink: #34322e;
+        --muted: #726c62;
+        --line: #40332122;
+        --card: #fffefa;
+        --accent: #486852;
+        --a: #9b4937;
+        --b: #415d80;
+        --c: #336d5d;
+        background: #f2eee6;
+      }
+      header,
+      .row,
+      .identity,
+      .name,
+      .turn,
+      .action,
+      nav {
+        display: flex;
+        align-items: center;
+      }
+      header,
+      .row {
+        justify-content: space-between;
+      }
+      header {
+        height: 15cqw;
+        border-bottom: 1px solid var(--line);
+      }
+      .identity {
+        font-size: 5.2cqw;
+        letter-spacing: -0.055em;
+        font-weight: 680;
+        gap: 2cqw;
+      }
+      .sand .identity {
+        font: italic bold 6cqw Georgia;
+        letter-spacing: -0.055em;
+      }
+      svg {
+        width: 5.5cqw;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.65;
+      }
+      .turn {
+        gap: 2cqw;
+        font-size: 3.55cqw;
+        font-weight: 550;
+      }
+      .turn:before {
+        content: "";
+        width: 1.75cqw;
+        height: 1.75cqw;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .rival {
+        height: 33cqw;
+        display: grid;
+        align-items: center;
+        grid-template-columns: 25% 17% 1fr;
+        gap: 1.5cqw;
+      }
+      .name {
+        flex-direction: column;
+        align-items: start;
+        gap: 2.6cqw;
+        font-size: 4.1cqw;
+        font-weight: 600;
+      }
+      .backs {
+        display: flex;
+        padding-left: 2cqw;
+      }
+      .backs i {
+        margin-left: -2cqw;
+        width: 5.8cqw;
+        height: 8.2cqw;
+        border-radius: 1cqw;
+        border: 1px solid var(--card);
+        background: #aeb9c2;
+        box-shadow: 0 1px 2px #0002;
+      }
+      .sand .backs i {
+        background: #b3ad9e;
+      }
+      .label {
+        font-size: 3.15cqw;
+        letter-spacing: 0.005em;
+        color: var(--muted);
+        line-height: 1.2;
+        margin-bottom: 2.5cqw;
+        text-align: center;
+      }
+      .rival .label {
+        font-size: 2.95cqw;
+        margin-bottom: 1.9cqw;
+      }
+      .rival .card {
+        --w: 10.2cqw;
+      }
+      .rival .stock .card {
+        --w: 11cqw;
+      }
+      .stock {
+        display: grid;
+        justify-items: center;
+      }
+      .card {
+        position: relative;
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: var(--w);
+        height: calc(var(--w) * 1.42);
+        border-radius: calc(var(--w) * 0.115);
+        background: var(--card);
+        box-shadow:
+          0 0 0 1px #1420320d,
+          0 1px 1px #14203218,
+          0 2px 4px #1420320c;
+        color: var(--ink);
+        font-size: calc(var(--w) * 0.58);
+        font-weight: 550;
+        line-height: 1;
+        letter-spacing: -0.065em;
+        font-variant-numeric: lining-nums;
+        padding-right: 0.045em;
+      }
+      .card:before {
+        content: "";
+        position: absolute;
+        width: 29%;
+        height: 5%;
+        background: var(--t);
+        border-radius: 1em;
+        top: 11%;
+        left: 12%;
+      }
+      .sand .card {
+        font:
+          normal calc(var(--w) * 0.67)/1 Georgia,
+          serif;
+        color: var(--t);
+        letter-spacing: -0.065em;
+        border-radius: calc(var(--w) * 0.08);
+      }
+      .sand .card:before {
+        display: none;
+      }
+      .stock .card {
+        box-shadow:
+          0 0 0 1px var(--line),
+          0 1px #bbbdbd,
+          0 3px var(--card),
+          0 4px #bbbdbd,
+          0 6px var(--card),
+          0 7px #0002,
+          0 8px 5px #0001;
+      }
+      .card small {
+        position: absolute;
+        bottom: -1.5cqw;
+        right: -1.2cqw;
+        display: grid;
+        place-items: center;
+        background: var(--ink);
+        color: var(--card);
+        width: 5cqw;
+        height: 5cqw;
+        border-radius: 50%;
+        font: 550 3cqw/1 Arial;
+        letter-spacing: 0;
+      }
+      .card.empty {
+        box-shadow: inset 0 0 0 1px var(--line);
+        background: #00000002;
+        color: var(--muted);
+      }
+      .empty:before {
+        display: none;
+      }
+      .card.empty span {
+        font: 400 0.65em/1 Arial;
+        opacity: 0.68;
+      }
+      .build {
+        border-block: 1px solid var(--line);
+        padding: 5.75cqw 0 5cqw;
+      }
+      .build .label {
+        font-size: 3.6cqw;
+        color: var(--ink);
+        margin-bottom: 3.5cqw;
+        font-weight: 550;
+      }
+      .build .card {
+        --w: 19.9cqw;
+      }
+      .build .row > div {
+        text-align: center;
+      }
+      .next {
+        font-size: 3cqw;
+        color: var(--muted);
+        margin-top: 2.65cqw;
+        font-variant-numeric: tabular-nums;
+      }
+      .action {
+        height: 14.8cqw;
+        justify-content: center;
+        color: var(--muted);
+        font-size: 3.36cqw;
+        gap: 3cqw;
+      }
+      .own {
+        display: grid;
+        grid-template-columns: 14cqw 1fr;
+        gap: 5cqw;
+      }
+      .own .card {
+        --w: 13cqw;
+      }
+      .own .stock {
+        position: relative;
+      }
+      .own .stock:after {
+        content: "";
+        height: 17cqw;
+        position: absolute;
+        right: -2.25cqw;
+        bottom: 0.6cqw;
+        width: 1px;
+        background: var(--line);
+      }
+      .discards {
+        margin-top: 7cqw;
+        padding-top: 4cqw;
+        border-top: 1px solid var(--line);
+      }
+      .pile {
+        position: relative;
+        width: 20cqw;
+        height: 20.5cqw;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 1.7cqw;
+      }
+      .pile .card {
+        --w: 14cqw;
+      }
+      .stack {
+        position: absolute;
+        right: calc(100% - 1.35cqw);
+        font: 500 3.2cqw/1.45 Arial;
+        color: var(--muted);
+        text-align: center;
+        display: grid;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        cursor: pointer;
+        background: none;
+        padding: 0;
+        letter-spacing: inherit;
+      }
+      button:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+      section button.card:hover,
+      .selected {
+        transform: translateY(-1.25cqw);
+      }
+      .card.selected,
+      .card.placed {
+        outline: 1.5px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .open .pile {
+        cursor: pointer;
+      }
+      .open .pile:hover .card {
+        outline: 1.5px solid var(--muted);
+      }
+      .action button {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .action .end {
+        background: var(--ink);
+        color: var(--card);
+        padding: 2.5cqw 4cqw;
+        border-radius: 2cqw;
+        text-decoration: none;
+      }
+      nav {
+        justify-content: center;
+        gap: 3px;
+        margin: 16px auto 0;
+        flex-wrap: wrap;
+      }
+      nav button {
+        font-size: 13px;
+        padding: 8px 13px;
+        border-radius: 8px;
+      }
+      nav button[aria-pressed="true"] {
+        background: var(--secondary, #8882);
+        box-shadow: inset 0 0 0 1px var(--border, #8885);
+        font-weight: 600;
+      }
+      @media (max-width: 580px) {
+        main {
+          grid-template-columns: 1fr;
+          max-width: 385px;
+        }
+        h2 {
+          font-size: 14px;
+        }
+        article + article {
+          margin-top: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main></main>
+    <nav aria-label="Preview a move"></nav>
+    <script>
+      const hand = [2, 6, 10, "S", 3],
+        build = [1, 4, 8, 0],
+        piles = [[8, 7, 11], [3], [9, 12], []];
+      let selected = -1,
+        placed = -1,
+        played = -1,
+        ended = false;
+      function card(n, cls = "", badge = "", fn = "") {
+        const tone = n === "S" ? "ink" : n < 5 ? "a" : n < 9 ? "b" : "c",
+          tag = fn ? "button" : "div";
+        return (
+          "<" +
+          tag +
+          ' class="card ' +
+          cls +
+          (n ? "" : " empty") +
+          '" style="--t:var(--' +
+          tone +
+          ')" ' +
+          (fn ? 'onclick="' + fn + '"' : "") +
+          ">" +
+          (n || "<span>+</span>") +
+          (badge ? "<small>" + badge + "</small>" : "") +
+          "</" +
+          tag +
+          ">"
+        );
+      }
+      function table(sand) {
+        const n = hand[selected];
+        return (
+          "<article><h2>" +
+          (sand ? "B &nbsp; Warm paper" : "A &nbsp; Cool grey") +
+          '</h2><section class="' +
+          (sand ? "sand " : "") +
+          (selected >= 0 && !ended ? "open" : "") +
+          '">' +
+          '<header><div class="identity"><svg viewBox="0 0 24 24"><path d="M7 18l-2.5.6a1.7 1.7 0 0 1-2-1.4L.9 5.6a1.7 1.7 0 0 1 1.4-2l9-1.4a1.7 1.7 0 0 1 2 1.4l.2 1.6"/><rect x="8" y="6" width="13" height="16" rx="2" transform="rotate(8 14 14)"/></svg>Skibo</div><div class="turn">' +
+          (ended ? "Yaeli’s turn" : "Your turn") +
+          "</div></header>" +
+          '<div class="rival"><div class="name">Yaeli<div class="backs">' +
+          "<i></i>".repeat(4) +
+          '</div></div><div class="stock"><div class="label">Stock</div>' +
+          card(7, "", 8) +
+          '</div><div><div class="label">Discards</div><div class="row">' +
+          [4, 3, 9, 11].map((v) => card(v)).join("") +
+          "</div></div></div>" +
+          '<div class="build"><div class="label">Build piles</div><div class="row">' +
+          build
+            .map((v, i) => {
+              let legal =
+                selected >= 0 &&
+                !ended &&
+                played < 0 &&
+                (n === v + 1 || n === "S");
+              return (
+                "<div>" +
+                card(
+                  played === i ? v + 1 : v,
+                  legal ? "selected" : "",
+                  "",
+                  legal ? "play(" + i + ")" : "",
+                ) +
+                '<div class="next">' +
+                (v || played === i
+                  ? "Next " + (v + 1 + Number(played === i))
+                  : "Start at 1") +
+                "</div></div>"
+              );
+            })
+            .join("") +
+          "</div></div>" +
+          '<div class="action">' +
+          (ended || played >= 0
+            ? '<button onclick="reset()">Reset preview</button>'
+            : placed >= 0
+              ? "Discard " +
+                n +
+                '? <button onclick="reset()">Cancel</button><button class="end" onclick="ended=true;render()">End turn</button>'
+              : selected >= 0
+                ? 'Choose a pile <button onclick="reset()">Cancel</button>'
+                : "Choose a card") +
+          "</div>" +
+          '<div class="own"><div class="stock"><div class="label">Stock</div>' +
+          card(12, "", 7) +
+          '</div><div><div class="label">Your hand</div><div class="row">' +
+          hand
+            .map((v, i) =>
+              i === selected && (placed >= 0 || played >= 0)
+                ? '<div style="width:13cqw"></div>'
+                : card(
+                    v,
+                    i === selected ? "selected" : "",
+                    "",
+                    ended || played >= 0 ? "" : "pick(" + i + ")",
+                  ),
+            )
+            .join("") +
+          "</div></div></div>" +
+          '<div class="discards"><div class="label">Your discards</div><div class="row">' +
+          piles
+            .map((a, i) => {
+              const [top, ...under] = placed === i ? [n, ...a] : a;
+              return (
+                '<button class="pile" aria-label="Discard pile ' +
+                (i + 1) +
+                '" onclick="put(' +
+                i +
+                ')">' +
+                (under.length
+                  ? '<div class="stack">' +
+                    under.map((x) => "<span>" + x + "</span>").join("") +
+                    "</div>"
+                  : "") +
+                card(top, placed === i && !ended ? "placed" : "") +
+                "</button>"
+              );
+            })
+            .join("") +
+          "</div></div></section></article>"
+        );
+      }
+      function render() {
+        document.querySelector("main").innerHTML = table(false) + table(true);
+        document.querySelector("nav").innerHTML = [
+          "Your turn",
+          "Select card",
+          "Preview discard",
+        ]
+          .map(
+            (s, i) =>
+              '<button aria-pressed="' +
+              (!ended &&
+                played < 0 &&
+                i === (placed >= 0 ? 2 : selected >= 0 ? 1 : 0)) +
+              '" onclick="preset(' +
+              i +
+              ')">' +
+              s +
+              "</button>",
+          )
+          .join("");
+      }
+      function reset() {
+        selected = placed = played = -1;
+        ended = false;
+        render();
+      }
+      function pick(i) {
+        selected = selected === i ? -1 : i;
+        placed = -1;
+        render();
+      }
+      function put(i) {
+        if (selected >= 0 && played < 0 && !ended) {
+          placed = i;
+          render();
+        }
+      }
+      function play(i) {
+        placed = -1;
+        played = i;
+        render();
+      }
+      function preset(i) {
+        reset();
+        if (i === 1) pick(0);
+        if (i === 2) {
+          pick(1);
+          put(1);
+        }
+      }
+      render();
+    </script>
+  </body>
+</html>

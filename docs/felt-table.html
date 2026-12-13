@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skibo • Table study</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 14px var(--font-sans, system-ui);
+        color: var(--foreground, inherit);
+      }
+      button {
+        cursor: pointer;
+        color: inherit;
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:focus-visible {
+        outline: 2px solid #ffda8d;
+        outline-offset: 4px;
+      }
+      main {
+        container-type: inline-size;
+        max-width: 565px;
+        margin: auto;
+      }
+      #felt {
+        --gold: #ffdb90;
+        --light: #f7f5e9;
+        --muted: #c1d7cf;
+        --unit: 1cqw;
+        position: relative;
+        isolation: isolate;
+        border-radius: 22px;
+        overflow: hidden;
+        color: var(--light);
+        background: radial-gradient(
+          ellipse at 49% 37%,
+          #30635b 0%,
+          #214e49 49%,
+          #123936 100%
+        );
+        font:
+          550 clamp(12px, 2.25cqw, 16px)/1.2 "Avenir Next",
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.01em;
+        user-select: none;
+        -webkit-user-select: none;
+        box-shadow: inset 0 0 0 1px #ffffff12;
+      }
+      #felt:before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' opacity='.5' d='M0 0h150v150H0z'/%3E%3C/svg%3E");
+        opacity: 0.32;
+        mix-blend-mode: soft-light;
+        pointer-events: none;
+        z-index: -1;
+      }
+      header,
+      .turn,
+      .rival,
+      .row,
+      .playarea,
+      .own,
+      .action,
+      .caption,
+      .tray,
+      .info,
+      .controls,
+      .word {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        justify-content: space-between;
+        margin: 0 4.4cqw;
+        height: 10cqw;
+        min-height: 48px;
+        border-bottom: 1px solid #ffffff20;
+      }
+      .word {
+        font:
+          italic bold clamp(23px, 4.9cqw, 34px) Georgia,
+          serif;
+        letter-spacing: -0.055em;
+        gap: 1.3cqw;
+      }
+      .word svg {
+        width: 1em;
+      }
+      .turn {
+        gap: 1.35cqw;
+        font-weight: 650;
+      }
+      .turn:before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        background: var(--gold);
+        border-radius: 50%;
+        box-shadow: 0 0 0 4px #ffda8d16;
+      }
+      header button {
+        margin-left: 2cqw;
+        display: grid;
+        place-items: center;
+        min-width: 29px;
+        height: 32px;
+      }
+      header button svg {
+        width: 20px;
+      }
+      .rival {
+        justify-content: center;
+        gap: 5cqw;
+        padding: 4cqw 0 4.2cqw;
+        --w: 8.1cqw;
+      }
+      .label,
+      .caption {
+        font-size: clamp(11px, 2cqw, 14px);
+        color: var(--muted);
+        font-weight: 550;
+      }
+      .rival .label {
+        text-align: center;
+        margin-bottom: 1.55cqw;
+      }
+      .name {
+        font-weight: 670;
+        font-size: clamp(15px, 2.85cqw, 20px);
+        letter-spacing: -0.035em;
+        text-align: center;
+      }
+      .backs {
+        display: flex;
+        padding: 2.5cqw 0 0 4.7cqw;
+        --w: 6.7cqw;
+      }
+      .backs .back {
+        margin-left: -4.7cqw;
+        transform-origin: 50% 140%;
+        transform: rotate(calc(var(--i) * 9deg));
+      }
+      .row {
+        gap: 1.65cqw;
+        justify-content: center;
+      }
+      .card,
+      .well,
+      .back {
+        width: var(--w);
+        aspect-ratio: 5/7;
+        position: relative;
+        flex: none;
+        border-radius: calc(var(--w) * 0.095);
+      }
+      .card,
+      .back {
+        background: #fffcf2;
+        box-shadow:
+          0 1px 0 #b6b4a8,
+          0 2px 2px #0b241f55,
+          0 5px 9px -3px #041b1970;
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        font-size: var(--w);
+        line-height: 1;
+        isolation: isolate;
+      }
+      .card {
+        background: linear-gradient(130deg, #fffef8, #fcf8ec);
+        border: 1px solid #fffdf6;
+      }
+      .card:before,
+      .card:after {
+        content: attr(data-n);
+        font:
+          700 0.215em/1 "Avenir Next",
+          Arial,
+          sans-serif;
+        letter-spacing: -0.06em;
+        position: absolute;
+        top: 4.6%;
+        left: 7%;
+      }
+      .card:after {
+        top: auto;
+        left: auto;
+        right: 7%;
+        bottom: 4.6%;
+        transform: rotate(180deg);
+      }
+      .card svg {
+        width: 90%;
+        display: block;
+        pointer-events: none;
+        overflow: visible;
+      }
+      .card b {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font:
+          700 0.545em/1 "Avenir Next",
+          Arial,
+          sans-serif;
+        color: #fffdf4;
+        letter-spacing: -0.08em;
+        padding-right: 0.065em;
+        font-variant-numeric: lining-nums;
+        text-shadow: 0 0.025em 0.04em #0001;
+      }
+      .card.double b {
+        font-size: 0.456em;
+      }
+      .card.wild b {
+        font:
+          bold italic 0.56em Georgia,
+          serif;
+        padding: 0 0.09em 0.04em 0;
+      }
+      .back {
+        border: 2px solid #f6efdb;
+        background:
+          repeating-linear-gradient(
+            45deg,
+            #c5d4da40 0 1px,
+            transparent 1px 4px
+          ),
+          repeating-linear-gradient(
+            -45deg,
+            #c5d4da40 0 1px,
+            transparent 1px 4px
+          ),
+          #294763;
+        outline: 1px solid #f4e6bc9c;
+        outline-offset: -4px;
+      }
+      .back:before {
+        content: "✦";
+        color: #f8e4ae;
+        font-size: 0.48em;
+        text-shadow: 0 0 0.15em #173548;
+      }
+      .stock,
+      .pile {
+        position: relative;
+        display: block;
+        isolation: isolate;
+        flex: none;
+      }
+      .stock .card {
+        box-shadow:
+          0 1px #76766d,
+          0 3px #f5f3e7,
+          0 4px #9a9b91,
+          0 6px #fffdeb,
+          0 7px #8b8f88,
+          0 9px #f8f4eb,
+          0 12px 10px #0018147a;
+      }
+      .stock .card:after {
+        content: none;
+      }
+      .count {
+        position: absolute;
+        bottom: -1.4cqw;
+        right: -1.45cqw;
+        background: #1a3436;
+        color: #fff6de;
+        font-size: clamp(11px, 2.25cqw, 16px);
+        font-weight: 700;
+        min-width: 1.85em;
+        line-height: 1.7;
+        border-radius: 20px;
+        border: 1.5px solid #f4e8c7;
+      }
+      .build {
+        margin: 0 3.6cqw;
+        border-radius: 4cqw;
+        background: #082e292f;
+        box-shadow: inset 0 1px 4px #10292333;
+        padding: 2.5cqw 0 2.6cqw;
+        position: relative;
+      }
+      .build:before {
+        position: absolute;
+        content: "";
+        inset: 1cqw;
+        border: 1px dashed #d4ecdb38;
+        border-radius: 3.2cqw;
+        pointer-events: none;
+      }
+      .caption {
+        justify-content: center;
+        gap: 2.3cqw;
+      }
+      .caption:before,
+      .caption:after {
+        content: "";
+        height: 1px;
+        width: 7cqw;
+        background: currentColor;
+        opacity: 0.24;
+      }
+      .build .caption {
+        color: #e5eee7;
+        margin-bottom: 2.5cqw;
+      }
+      .playarea {
+        justify-content: center;
+        gap: 4.5cqw;
+        --w: 14.2cqw;
+      }
+      .pile .under {
+        position: absolute;
+        inset: 0;
+        transform: rotate(-5deg) translate(-2%, 1%);
+        filter: brightness(0.93);
+      }
+      .pile .under + .under {
+        transform: rotate(4deg) translate(1%, 1%);
+      }
+      .next {
+        display: block;
+        margin-top: 2cqw;
+        color: #c1d7cf;
+        font-size: clamp(11px, 2cqw, 14px);
+        font-variant-numeric: tabular-nums;
+      }
+      .well {
+        display: grid;
+        place-items: center;
+        box-shadow:
+          inset 0 0 0 1px #effff73b,
+          inset 0 2px 3px #001f1f25;
+        background: #0e2d2b26;
+        color: #d2e4dc80;
+        font: 400 calc(var(--w) * 0.42)/1 Arial;
+      }
+      .action {
+        justify-content: center;
+        gap: 2.6cqw;
+        height: 9cqw;
+        min-height: 46px;
+        color: var(--muted);
+        font-size: clamp(12px, 2.15cqw, 15px);
+      }
+      .action button,
+      .controls button {
+        font-weight: 650;
+        color: #fff8e9;
+        padding: 8px 6px;
+      }
+      .action .end {
+        border-radius: 30px;
+        background: var(--gold);
+        color: #203e36;
+        padding: 9px 16px;
+      }
+      .own {
+        justify-content: center;
+        gap: 7.4cqw;
+        --w: 12.7cqw;
+        padding: 1.2cqw 0 4.6cqw;
+      }
+      .own .stock {
+        --w: 12.1cqw;
+      }
+      .hand {
+        height: calc(var(--w) * 1.4);
+        display: flex;
+        justify-content: center;
+        min-width: 58cqw;
+      }
+      .hand > button {
+        margin: 0 -0.85cqw;
+        position: relative;
+        transform: translateY(calc(var(--lift) * 1cqw))
+          rotate(calc(var(--i) * 5deg));
+        transform-origin: 50% 85%;
+        transition: transform 0.14s ease;
+      }
+      .hand > button .card {
+        box-shadow:
+          0 1px 0 #bebbad,
+          -2px 1px 5px #32291424,
+          0 7px 11px -4px #00171488;
+      }
+      .hand > button:hover,
+      .hand > button.selected {
+        z-index: 5;
+        transform: translateY(-1.9cqw);
+      }
+      .own .label {
+        text-align: center;
+        margin-top: 3.4cqw;
+      }
+      .discards {
+        margin: 0 4.5cqw;
+        border-top: 1px solid #ffffff24;
+        padding: 2.6cqw 0 4.6cqw;
+      }
+      .tray {
+        --w: 11.3cqw;
+        align-items: end;
+        justify-content: center;
+        gap: 7cqw;
+        height: calc(var(--w) * 1.4 + 8cqw);
+        margin-top: 1cqw;
+      }
+      .stack {
+        position: relative;
+        width: var(--w);
+        flex: none;
+        isolation: isolate;
+      }
+      .peek {
+        position: absolute;
+        inset: 0 0 auto 0;
+        transform: translateY(calc(var(--d) * -3.2cqw));
+        z-index: calc(0 - var(--d));
+        filter: brightness(0.96);
+        box-shadow: 0 0 0 1px #112e2a35;
+      }
+      .peek:before {
+        font-size: 0.224em;
+      }
+      .stack button {
+        display: block;
+        position: relative;
+      }
+      .stack .top {
+        width: 100%;
+      }
+      .stack .top .card {
+        box-shadow:
+          0 -1px 3px #1f271d33,
+          0 1px #b1b6ad,
+          0 4px 8px #001d185c;
+      }
+      .stack .top .card:before {
+        font-size: 0.225em;
+      }
+      .stack .peek {
+        position: absolute;
+      }
+      .stack .peek .card svg,
+      .stack .peek .card b {
+        visibility: hidden;
+      }
+      .stack.wide .peek:hover {
+        filter: none;
+      }
+      .card,
+      .well {
+        transition: outline-color 0.15s;
+      }
+      .selected > .card,
+      .target .pile,
+      .target .well,
+      .armed .card:not(.peek) {
+        outline: 2px solid var(--gold);
+        outline-offset: 3px;
+        border-radius: calc(0.095 * var(--w));
+      }
+      .target .pile {
+        box-shadow: 0 0 16px #ffdc8a47;
+      }
+      .ghost {
+        opacity: 0;
+        pointer-events: none;
+      }
+      [data-src] {
+        touch-action: none;
+        cursor: grab;
+      }
+      [data-drop].over {
+        transform: scale(1.07);
+      }
+      .drag {
+        position: fixed;
+        z-index: 40;
+        pointer-events: none;
+        transform: translate(-50%, -55%) rotate(-4deg);
+        filter: drop-shadow(0 10px 7px #03171355);
+      }
+      .info {
+        justify-content: space-between;
+        margin: 12px 4px 0;
+        gap: 14px;
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--muted-foreground, inherit);
+      }
+      .info button {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        flex: none;
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        background: #051c1ac2;
+        z-index: 15;
+        display: grid;
+        align-items: end;
+      }
+      .sheet {
+        border-radius: 24px 24px 0 0;
+        padding: 4.5cqw;
+        background: #1f4944;
+        box-shadow: 0 -8px 40px #0a272457;
+        text-align: center;
+      }
+      .controls {
+        justify-content: space-between;
+        font-size: clamp(15px, 3cqw, 20px);
+      }
+      .controls button {
+        font-size: 14px;
+        color: var(--gold);
+      }
+      .fan {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 44cqw;
+        touch-action: none;
+        cursor: ew-resize;
+      }
+      .fan .card {
+        --w: 21cqw;
+        margin: 0 -1.4cqw;
+        transform: translateY(3cqw) rotate(calc(var(--i) * 5deg));
+        transition: transform 0.14s ease;
+      }
+      .fan .focus {
+        transform: translateY(-2cqw);
+        z-index: 10;
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .use {
+        min-height: 40px;
+      }
+      .sheet .end {
+        border-radius: 40px;
+        padding: 9px 20px;
+        color: #243936;
+        background: var(--gold);
+      }
+      .sheet p {
+        font-size: clamp(13px, 2.4cqw, 16px);
+        line-height: 1.55;
+        color: #dce8de;
+        margin: 2cqw auto;
+        max-width: 38em;
+      }
+      @container (max-width:510px) {
+        .rival {
+          --w: 10.3cqw;
+          gap: 5.8cqw;
+          padding: 5cqw 0 6cqw;
+        }
+        .backs {
+          --w: 8cqw;
+          margin-top: 1.5cqw;
+        }
+        .build {
+          margin: 0 2.4cqw;
+          padding: 3.3cqw 0 3.6cqw;
+        }
+        .playarea {
+          --w: 17.6cqw;
+          gap: 4cqw;
+        }
+        .build .caption {
+          margin-bottom: 3.2cqw;
+        }
+        .next {
+          margin-top: 2.7cqw;
+        }
+        .own {
+          --w: 15cqw;
+          padding: 2cqw 0 5cqw;
+          gap: 6cqw;
+        }
+        .hand > button {
+          margin: 0 -1.15cqw;
+        }
+        .hand {
+          min-width: 64cqw;
+        }
+        .own .stock {
+          --w: 14cqw;
+        }
+        .own .label {
+          margin-top: 4.6cqw;
+        }
+        .tray {
+          --w: 14.6cqw;
+          height: 30.4cqw;
+          gap: 7.4cqw;
+        }
+        .peek {
+          transform: translateY(calc(var(--d) * -4cqw));
+        }
+        .discards {
+          padding: 3cqw 0 5cqw;
+        }
+        .count {
+          right: -2cqw;
+          bottom: -2.5cqw;
+        }
+        .action {
+          gap: 2cqw;
+        }
+        .action .end {
+          padding: 9px 11px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="felt"></div>
+      <div class="info">
+        <span
+          >Tap a discard stack to spread it. Slide across the cards to look
+          through them.</span
+        ><button onclick="reset()">Reset</button>
+      </div>
+    </main>
+    <script>
+      const felt = document.querySelector("#felt");
+      const inks = ["#b94732", "#305c9b", "#12776c", "#75548c"];
+      function emblem(n) {
+        const j = n === "S" ? 3 : Math.floor((n - 1) / 4);
+        const path = [
+          "M50 6a44 44 0 1 1 0 88 44 44 0 1 1 0-88",
+          "M50 3Q56 3 61 8L92 39Q102 50 92 61L61 92Q50 102 39 92L8 61Q-2 50 8 39L39 8Q44 3 50 3Z",
+          "M44 4Q50 1 56 4L88 21Q94 24 94 31V69Q94 76 88 79L56 96Q50 99 44 96L12 79Q6 76 6 69V31Q6 24 12 21Z",
+          "M50 0 62 14 80 10 82 29 99 36 90 51 99 66 80 72 78 91 60 86 50 100 38 86 20 90 18 71 1 64 10 49 1 34 20 28 22 9 40 14Z",
+        ][j];
+        return (
+          '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="' +
+          path +
+          '"/><g fill="none" stroke="#fff9df"><path transform="translate(3 3) scale(.94)" stroke-width="1" opacity=".7" d="' +
+          path +
+          '"/><path transform="translate(6 6) scale(.88)" stroke-width="3" stroke-dasharray="1.1 2.4" opacity=".55" d="' +
+          path +
+          '"/></g></svg>'
+        );
+      }
+      function card(n, c = "", d = 0) {
+        return (
+          '<span class="card ' +
+          c +
+          (n >= 10 ? " double" : "") +
+          (n === "S" ? " wild" : "") +
+          '" style="--ink:' +
+          inks[n === "S" ? 3 : Math.floor((n - 1) / 4)] +
+          ";--d:" +
+          d +
+          '" data-n="' +
+          n +
+          '">' +
+          emblem(n) +
+          "<b>" +
+          n +
+          "</b></span>"
+        );
+      }
+      function well(v) {
+        return '<span class="well">' + v + "</span>";
+      }
+      let hand, stock, piles, build, sel, armed, over, notice;
+      function reset() {
+        hand = [2, 6, 10, "S", 3];
+        stock = [8, 11, 5, 9, 3, 12, 7];
+        piles = [[12, 7, 8], [9, 5], [11, 10, 4], []];
+        build = [1, 4, 8, 0];
+        sel = null;
+        armed = -1;
+        over = false;
+        notice = "";
+        draw();
+      }
+      function value(key) {
+        if (key === "stock") return stock.at(-1);
+        return key[0] === "h" ? hand[+key[1]] : piles[+key[1]].at(-1);
+      }
+      function can(key, i) {
+        return (
+          key && !over && (value(key) === "S" || value(key) === build[i] + 1)
+        );
+      }
+      function source(key) {
+        return (
+          ' data-src="' +
+          key +
+          '" class="' +
+          (key === sel ? (armed >= 0 ? "ghost" : "selected") : "") +
+          '"'
+        );
+      }
+      function deck(v, count, own) {
+        return (
+          "<button " +
+          (own ? 'data-src="stock"' : "disabled") +
+          ' class="stock ' +
+          (own && sel === "stock" ? "selected" : "") +
+          '" aria-label="Stock ' +
+          v +
+          ", " +
+          count +
+          ' cards">' +
+          card(v) +
+          '<span class="count">' +
+          count +
+          "</span></button>"
+        );
+      }
+      function discard(a, i) {
+        const b = armed === i ? [...a, value(sel)] : a;
+        return (
+          '<div data-drop="d' +
+          i +
+          '" class="stack ' +
+          (armed === i ? "armed " : "") +
+          (b.length > 1 ? "wide" : "") +
+          '">' +
+          b
+            .slice(-3, -1)
+            .map(
+              (n, j, r) =>
+                '<button aria-label="Inspect discard stack ' +
+                (i + 1) +
+                '" class="peek" style="--d:' +
+                (r.length - j) +
+                '" data-peek="' +
+                i +
+                '">' +
+                card(n) +
+                "</button>",
+            )
+            .join("") +
+          '<button class="top ' +
+          (sel === "d" + i ? "selected" : "") +
+          '" aria-label="Discard pile ' +
+          (i + 1) +
+          '" ' +
+          (a.length && armed !== i ? 'data-src="d' + i + '"' : "") +
+          ">" +
+          (b.length ? card(b.at(-1)) : well("+")) +
+          "</button></div>"
+        );
+      }
+      function draw() {
+        felt.innerHTML =
+          '<header><div class="word"><svg viewBox="0 0 30 30" fill="none" stroke="#ffdc94" stroke-width="1.6"><rect x="3" y="5" width="15" height="21" rx="2.5" transform="rotate(-14 10 15)"/><rect x="11" y="4" width="15" height="21" rx="2.5" transform="rotate(11 19 15)" fill="#204943"/><path d="M19 9Q19 14 24 15Q19 15 18 20Q18 15 14 14Q18 14 19 9" fill="#ffdc94" stroke="none"/></svg>Skibo</div><div class="turn">' +
+          (over ? "Yaeli’s turn" : "Your turn") +
+          '<button aria-label="How to play" onclick="help()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9.6"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.3 12 14M12 17h.01"/></svg></button></div></header>' +
+          '<div class="rival"><div class="name">Yaeli<div class="backs">' +
+          [-1.5, -0.5, 0.5, 1.5]
+            .map((i) => '<i class="back" style="--i:' + i + '"></i>')
+            .join("") +
+          '</div></div><div><div class="label">Stock</div>' +
+          deck(11, 8, false) +
+          '</div><div><div class="label">Discards</div><div class="row">' +
+          [3, 9, 5, 0].map((n) => (n ? card(n) : well(""))).join("") +
+          "</div></div></div>" +
+          '<div class="build"><div class="caption">Build piles</div><div class="playarea">' +
+          build
+            .map(
+              (n, i) =>
+                '<button class="' +
+                (can(sel, i) ? "target" : "") +
+                '" data-drop="b' +
+                i +
+                '"><div class="pile">' +
+                (n
+                  ? (n > 2 ? card(n - 2, "under") : "") +
+                    (n > 1 ? card(n - 1, "under") : "") +
+                    card(n)
+                  : well("1")) +
+                '</div><span class="next">' +
+                (n ? "Next " + (n + 1) : "Start at 1") +
+                "</span></button>",
+            )
+            .join("") +
+          "</div></div>" +
+          '<div class="action" aria-live="polite">' +
+          (over
+            ? 'Turn ended <button onclick="reset()">Deal again</button>'
+            : armed >= 0
+              ? "Discard " +
+                value(sel) +
+                '? <button onclick="unselect()">Cancel</button><button class="end" onclick="end()">End turn</button>'
+              : sel
+                ? (build.some((_, i) => can(sel, i))
+                    ? "Play " + value(sel) + " on a marked pile"
+                    : "Choose a discard stack") +
+                  '<button onclick="unselect()">Cancel</button>'
+                : notice || "Tap or drag a card") +
+          "</div>" +
+          '<div class="own"><div>' +
+          deck(stock.at(-1), stock.length, true) +
+          '<div class="label">Your stock</div></div><div><div class="hand">' +
+          hand
+            .map(
+              (n, i) =>
+                "<button " +
+                source("h" + i) +
+                ' style="--i:' +
+                (i - (hand.length - 1) / 2) +
+                ";--lift:" +
+                Math.pow(i - (hand.length - 1) / 2, 2) * 0.53 +
+                '">' +
+                card(n) +
+                "</button>",
+            )
+            .join("") +
+          '</div><div class="label">Your hand</div></div></div>' +
+          '<div class="discards"><div class="caption">Your discards</div><div class="tray">' +
+          piles.map(discard).join("") +
+          "</div></div>";
+      }
+      function unselect() {
+        sel = null;
+        armed = -1;
+        notice = "";
+        draw();
+      }
+      function take() {
+        return sel === "stock"
+          ? stock.pop()
+          : sel[0] === "h"
+            ? hand.splice(+sel[1], 1)[0]
+            : piles[+sel[1]].pop();
+      }
+      function end() {
+        if (armed < 0) return;
+        piles[armed].push(take());
+        over = true;
+        unselect();
+      }
+      function drop(k) {
+        if (!k || !sel || over) return;
+        let i = +k[1];
+        if (k[0] === "b" && can(sel, i)) {
+          take();
+          build[i] = (build[i] + 1) % 12;
+          unselect();
+          return;
+        }
+        if (k[0] === "d" && sel[0] === "h") {
+          armed = i;
+          draw();
+          return;
+        }
+        sel = null;
+        armed = -1;
+        notice =
+          k[0] === "b"
+            ? "That pile needs a " + (build[i] + 1)
+            : "Only hand cards can be discarded";
+        draw();
+      }
+      function choose(k) {
+        if (!k || (over && k[0] !== "d")) return;
+        if (k === sel) return unselect();
+        if (k[0] === "d" && (piles[+k[1]].length > 1 || over))
+          return inspect(+k[1]);
+        if (k[0] !== "h" && !build.some((_, i) => can(k, i))) {
+          notice = "No build pile takes " + value(k) + " yet";
+          sel = null;
+          armed = -1;
+          draw();
+          return;
+        }
+        sel = k;
+        armed = -1;
+        draw();
+      }
+      function sheet(title, html) {
+        felt.insertAdjacentHTML(
+          "beforeend",
+          '<div class="shade"><div class="sheet" role="dialog" aria-label="' +
+            title +
+            '"><div class="controls">' +
+            title +
+            '<button onclick="draw()">Close ✕</button></div>' +
+            html +
+            "</div></div>",
+        );
+        const sh = felt.querySelector(".shade");
+        sh.onclick = (e) => {
+          if (e.target === sh) draw();
+        };
+        sh.querySelector("button").focus({ preventScroll: true });
+      }
+      function help() {
+        sheet(
+          "How to play",
+          "<p>Play from your hand, stock or the top of a discard stack. Build from 1 to 12. An S can stand for any number.</p><p>Empty your stock to win. Discard from your hand to end the turn.</p>",
+        );
+      }
+      function inspect(i) {
+        const a = piles[i],
+          top = a.length - 1;
+        if (!a.length) return;
+        sheet(
+          "Your discards",
+          '<div class="fan">' +
+            a.map((n, j) => card(n)).join("") +
+            '</div><div class="read"></div><p>Slide across the stack to look underneath.</p><div class="use"></div>',
+        );
+        const fan = felt.querySelector(".fan"),
+          cs = Array.from(fan.children);
+        let index = top;
+        function focus(j) {
+          index = j;
+          cs.forEach((el, t) => {
+            el.style.setProperty("--i", t - top / 2);
+            el.classList.toggle("focus", j === t);
+          });
+          felt.querySelector(".read").textContent =
+            a[j] +
+            "  ·  " +
+            (j === top ? "Top card" : top - j + " below the top");
+          felt.querySelector(".use").innerHTML =
+            j === top && !over && build.some((_, b) => can("d" + i, b))
+              ? '<button class="end">Play the ' + a[top] + "</button>"
+              : "";
+          const use = felt.querySelector(".use button");
+          if (use)
+            use.onclick = () => {
+              sel = "d" + i;
+              armed = -1;
+              draw();
+            };
+        }
+        function scan(e) {
+          const r = fan.getBoundingClientRect();
+          let stride = r.width * 0.20;
+          focus(
+            Math.min(
+              top,
+              Math.max(
+                0,
+                Math.round(
+                  (e.clientX - r.left - r.width / 2) / stride + top / 2,
+                ),
+              ),
+            ),
+          );
+        }
+        fan.onpointerdown = (e) => {
+          fan.setPointerCapture(e.pointerId);
+          scan(e);
+        };
+        fan.onpointermove = (e) => {
+          if (e.buttons || e.pointerType === "mouse") scan(e);
+        };
+        fan.tabIndex = 0;
+        fan.onkeydown = (e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            focus(
+              Math.max(
+                0,
+                Math.min(top, index + (e.key === "ArrowLeft" ? -1 : 1)),
+              ),
+            );
+          }
+        };
+        focus(top);
+      }
+      let drag = null,
+        ignore = false;
+      felt.addEventListener("pointerdown", (e) => {
+        ignore = false;
+        const s = e.target.closest("[data-src]");
+        if (
+          over ||
+          !s ||
+          !e.isPrimary ||
+          e.button !== 0 ||
+          felt.querySelector(".shade")
+        )
+          return;
+        drag = {
+          s,
+          k: s.dataset.src,
+          x: e.clientX,
+          y: e.clientY,
+          id: e.pointerId,
+        };
+        s.setPointerCapture(e.pointerId);
+      });
+      felt.addEventListener("pointermove", (e) => {
+        if (!drag || drag.id !== e.pointerId) return;
+        if (!drag.copy) {
+          if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+          const face = drag.s.querySelector(".card");
+          drag.copy = face.cloneNode(true);
+          drag.copy.style.setProperty("--w", face.offsetWidth + "px");
+          drag.copy.classList.add("drag");
+          felt.append(drag.copy);
+          drag.s.style.opacity = ".16";
+          felt
+            .querySelectorAll('[data-drop^="b"]')
+            .forEach((b, i) => b.classList.toggle("target", can(drag.k, i)));
+        }
+        drag.copy.style.left = e.clientX + "px";
+        drag.copy.style.top = e.clientY + "px";
+        const t = document
+          .elementFromPoint(e.clientX, e.clientY)
+          ?.closest("[data-drop]");
+        drag.over?.classList.remove("over");
+        drag.over = t;
+        if (
+          t &&
+          (t.dataset.drop[0] === "b"
+            ? can(drag.k, +t.dataset.drop[1])
+            : drag.k[0] === "h")
+        )
+          t.classList.add("over");
+      });
+      felt.onpointerup = (e) => {
+        if (!drag || drag.id !== e.pointerId) return;
+        const g = drag;
+        drag = null;
+        if (!g.copy) return;
+        ignore = true;
+        const t = document
+          .elementFromPoint(e.clientX, e.clientY)
+          ?.closest("[data-drop]");
+        sel = g.k;
+        armed = -1;
+        if (t) drop(t.dataset.drop);
+        else unselect();
+      };
+      felt.onpointercancel = () => {
+        drag = null;
+        draw();
+      };
+      felt.addEventListener("click", (e) => {
+        if (ignore && e.detail) return;
+        if (e.target.closest(".shade")) return;
+        const dest = e.target.closest("[data-drop]")?.dataset.drop;
+        const src = e.target.closest("[data-src]")?.dataset.src;
+        const peek = e.target.closest("[data-peek]")?.dataset.peek;
+        if (dest && sel && (dest[0] === "b" || sel[0] === "h")) drop(dest);
+        else if (peek !== undefined) inspect(+peek);
+        else if (src) choose(src);
+        else if (!e.target.closest("button") && sel) unselect();
+      });
+      document.onkeydown = (e) => {
+        if (e.key === "Escape")
+          felt.querySelector(".shade") ? draw() : unselect();
+      };
+      reset();
+    </script>
+  </body>
+</html>

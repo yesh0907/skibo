@@ -1,5 +1,9 @@
 # skibo
 
+[Play Skibo v2](https://skibov2.yeshc.workers.dev) · [V2 setup and tests](v2/README.md)
+
+## Original client (v1)
+
 Multiplayer Skip-Bo built on Cloudflare with a pure rules engine, one
 authoritative Durable Object per game, and a playable browser client.
 
@@ -53,17 +57,15 @@ bun run dev
 ```
 
 Open the URL Wrangler prints, normally `http://localhost:8787`. Create a table
-in one browser tab, copy its game code, then join from a second tab. Each tab
-keeps its own player token for the duration of that tab, including refreshes.
+in one browser profile, copy its game code, then join from another profile.
+Tabs in the same profile share game cookies.
 Choose the 5-card stock option for a quick test game.
 
 On your turn, drag a highlighted hand, stock, or discard card. Legal build and
 discard destinations glow while dragging. Those destinations come directly
 from the exact commands accepted by the authoritative game engine.
 
-The in-progress React client scaffold is available at `/react/`. The production
-build copies the playable static client into `dist/` and bundles the React route
-with Bun's HTML bundler and Tailwind plugin:
+The React client runs at the root path. Build it with Bun.
 
 ```bash
 bun run build:web
