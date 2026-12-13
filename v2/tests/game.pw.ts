@@ -27,7 +27,7 @@ test("private two-player game through victory, rematch and creator transfer", as
   }
   await seat(page, "Amber");
   await page.getByText("Create room", { exact: true }).click();
-  await expect(page.getByText("The lobby")).toBeVisible();
+  await expect(page.locator(".lobby .code")).toBeVisible();
   expect(decodeURIComponent(new URL(page.url()).pathname)).toMatch(
     /^\/game\/amber(-[a-f0-9]{5})?$/,
   );
@@ -167,7 +167,7 @@ test("private two-player game through victory, rematch and creator transfer", as
     return;
   }
   await page.getByText("Return to lobby").click();
-  await expect(guest.getByText("The lobby")).toBeVisible();
+  await expect(guest.locator(".lobby .code")).toBeVisible();
   await page.getByText("Leave room").click();
   await expect(page.getByText("Create room", { exact: true })).toBeVisible();
   await expect(guest.getByText("Start game")).toBeDisabled();
@@ -234,5 +234,66 @@ test("host can cancel or end during another player's turn and restart in the sam
     await expect(page.getByText("Create room", { exact: true })).toBeVisible();
   } finally {
     await guest.close();
+  }
+});
+
+test("turn recap, host departure and last seat returning to lobby", async ({
+  page,
+  browser,
+}) => {
+  const second = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+  });
+  const third = await browser.newPage();
+  try {
+    await seat(page, "Dawn");
+    await page.getByText("Create room", { exact: true }).click();
+    await expect(page.locator(".lobby")).toBeVisible();
+    await seat(second, "Lake", page.url());
+    await expect(page.locator(".players li")).toHaveCount(2);
+    await seat(third, "Sky", page.url());
+    await expect(page.locator(".players li")).toHaveCount(3);
+    await page.getByText("Start game").click();
+    await expect(second.locator(".current-turn")).toHaveText("Current turn");
+    await expect(second.locator("#turn-heading strong")).toHaveText("Dawn");
+    await page.locator(".hand .card").first().click();
+    await page.locator(".discard-piles .drop-choice").first().click();
+    await page.locator(".confirm").click();
+    await expect(second.locator(".your-turn")).toBeVisible();
+    const requests: string[] = [];
+    second.on("request", (req) => requests.push(new URL(req.url()).pathname));
+    await second.reload();
+    await second.getByText("Last turn", { exact: true }).click();
+    expect(requests).not.toContain("/api/me");
+    await expect(second.locator(".recap")).toContainText("Dawn");
+    await expect(second.locator(".recap")).toContainText("Discarded");
+    await second.locator(".recap button").click();
+    await page.locator(".leave-table").click();
+    await page.getByText("Stay", { exact: true }).click();
+    await expect(page.locator(".game-view")).toBeVisible();
+    for (const tab of [page, second]) {
+      await tab.locator(".leave-table").click();
+      await tab
+        .getByRole("dialog", { name: "Leave the table?" })
+        .getByText("Leave table", { exact: true })
+        .click();
+      await expect(tab.getByText("Create room", { exact: true })).toBeVisible();
+      if (tab === page) {
+        await expect(second.locator(".end-game")).toBeVisible();
+        await expect(second.locator(".your-turn")).toBeVisible();
+        await expect(second).toHaveURL(/\/game\/lake/);
+        await expect(third.locator(".rival")).toHaveCount(1);
+      }
+    }
+    await expect(third.locator(".lobby")).toContainText(
+      "The other player left",
+    );
+    await expect(third.getByText("Start game")).toBeDisabled();
+    await expect(third).toHaveURL(/\/game\/sky/);
+    await third.getByText("Leave room").click();
+    await expect(third.getByText("Create room", { exact: true })).toBeVisible();
+  } finally {
+    await second.close();
+    await third.close();
   }
 });

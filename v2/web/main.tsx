@@ -1,5 +1,5 @@
 import { CardFace } from "../../src/web/components/card";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Table } from "./table";
 import { invitePath } from "../shared/invite";
 
@@ -18,42 +18,135 @@ import { RequestProblem, request, retryRequest } from "./api";
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Please try again.";
 
+type JoinedRoom = RoomView & { invite: string };
+function home() {
+  return retryRequest(() =>
+    request<{ identity: Identity | null; room: JoinedRoom | null }>(
+      "/api/home",
+    ),
+  );
+}
+
+const entry = location.pathname
+  .replace(/^\/game\//i, "/@")
+  .replace(/%40/i, "@")
+  .match(
+    /^\/(?:rooms\/)?(@[a-z0-9_-]{1,38}|[a-z0-9]{7}|[a-f0-9-]{36})\/?$/i,
+  )?.[1];
+
+function join(key: string) {
+  return retryRequest(() =>
+    request<JoinedRoom>("/api/rooms/" + key + "/join", {}),
+  );
+}
+
+// Start the clipboard operation during the click, even on browsers that
+// require transient user activation. The link resolves after room creation.
+async function copyCreatedLink(created: Promise<{ inviteLink: string }>) {
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      const text = created.then(
+        ({ inviteLink }) => new Blob([inviteLink], { type: "text/plain" }),
+      );
+      await navigator.clipboard.write([
+        new ClipboardItem({ "text/plain": text }),
+      ]);
+    } else {
+      await navigator.clipboard.writeText((await created).inviteLink);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [rooms, setRooms] = useState<
-    { roomId: string; invite: string }[] | null
-  >(null);
-  const roomId = location.pathname
-    .replace(/^\/game\//i, "/@")
-    .replace(/%40/i, "@")
-    .match(
-      /^\/(?:rooms\/)?(@[a-z0-9_-]{1,38}|[a-z0-9]{7}|[a-f0-9-]{36})\/?$/i,
-    )?.[1];
+  const [code, setCode] = useState(entry?.replace(/^@/, "") ?? "");
+  const [seat, setSeat] = useState<string>();
+  const [room, setRoom] = useState<JoinedRoom>();
+  const [copied, setCopied] = useState<Promise<boolean>>();
+
+  function enter(result: JoinedRoom) {
+    history.replaceState(null, "", invitePath(result.invite));
+    setRoom(result);
+  }
+
+  async function openTable(key: string) {
+    try {
+      enter(await join(key));
+    } catch (cause) {
+      if (cause instanceof RequestProblem && cause.code === "Unauthenticated") {
+        setIdentity(null);
+        return;
+      }
+      if (cause instanceof RequestProblem && cause.code === "RoomNotFound")
+        setError(
+          "No open table with that code. Check the spelling or create a room.",
+        );
+      else setError(errorText(cause));
+      if (
+        !identity ||
+        (cause instanceof RequestProblem && cause.code === "AlreadySeated")
+      ) {
+        const current = await home();
+        setIdentity(current.identity);
+        setSeat(current.room?.invite);
+      }
+      history.replaceState(null, "", "/");
+    }
+  }
 
   useEffect(() => {
-    request<Identity | null>("/api/me")
-      .then(setIdentity)
+    async function restore() {
+      if (entry) return openTable(entry);
+      const current = await home();
+      setIdentity(current.identity);
+      if (current.room) enter(current.room);
+    }
+    restore()
       .catch((cause) => setError(errorText(cause)))
       .finally(() => setLoading(false));
   }, []);
-  useEffect(() => {
-    if (identity && !roomId)
-      request<{ roomId: string; invite: string }[]>("/api/rooms")
-        .then(setRooms)
-        .catch((cause) => setError(errorText(cause)));
-  }, [identity, roomId]);
 
   async function createIdentity(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      setIdentity(
-        await request<Identity>("/api/identity", { displayName: name }),
+      const profile = await request<Identity>("/api/identity", {
+        displayName: name,
+      });
+      if (entry) await openTable(entry);
+      else setIdentity(profile);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function joinTable(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = code
+      .trim()
+      .replace(/^(?:https?:\/\/[^/]+)?\/game\//i, "@")
+      .replace(/\/$/, "");
+    if (!/^@?[a-z0-9_-]{1,38}$/i.test(input)) {
+      setError("Enter a room code or paste an invite link.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      await openTable(
+        input.startsWith("@") || /^[A-Z0-9]{7}$/.test(input)
+          ? input
+          : "@" + input,
       );
     } catch (cause) {
       setError(errorText(cause));
@@ -61,33 +154,40 @@ function App() {
       setBusy(false);
     }
   }
+
   async function createRoom() {
     if (!identity) return;
     setBusy(true);
     setError("");
-    const key = `skibov2:create:${identity.id}`;
+    const key = "skibov2:create:" + identity.id;
     const attemptId = localStorage.getItem(key) ?? crypto.randomUUID();
     localStorage.setItem(key, attemptId);
     try {
-      const result = await retryRequest(() =>
+      const created = retryRequest(() =>
         request<{ roomId: string; inviteLink: string }>("/api/rooms", {
           attemptId,
         }),
       );
-      try {
-        await navigator.clipboard.writeText(result.inviteLink);
-      } catch {
-        /* Visible copy button is the fallback. */
-      }
+      const copy = copyCreatedLink(created);
+      const result = await created;
       localStorage.removeItem(key);
-      location.assign(result.inviteLink);
+      setCopied(copy);
+      await openTable(result.roomId);
     } catch (cause) {
       if (cause instanceof RequestProblem && !cause.retryable)
         localStorage.removeItem(key);
       setError(errorText(cause));
+    } finally {
       setBusy(false);
     }
   }
+
+  if (room)
+    return (
+      <div className="shell">
+        <ConnectedRoom initialView={room} copied={copied} />
+      </div>
+    );
 
   return (
     <div className="shell">
@@ -102,10 +202,10 @@ function App() {
         <h1>Skibo</h1>
       </header>
       {loading ? (
-        <p>Loading your profile…</p>
+        <p>{entry ? "Opening table…" : "Getting ready…"}</p>
       ) : !identity ? (
         <section>
-          <h2>{roomId ? "Join your friends" : "Take a seat"}</h2>
+          <h2>{entry ? "Join your friends" : "Take a seat"}</h2>
           <p>Pick a name for the table. We’ll remember it on this device.</p>
           <form onSubmit={createIdentity}>
             <label htmlFor="display-name">Display name</label>
@@ -120,100 +220,62 @@ function App() {
             <button disabled={busy || !name.trim()}>Continue</button>
           </form>
         </section>
-      ) : roomId ? (
-        <Room roomId={roomId} />
       ) : (
-        <section>
-          <h2>Hi, {identity.displayName}</h2>
-          {rooms === null ? (
-            <p>Checking your seat…</p>
-          ) : rooms[0] ? (
+        <section className="home">
+          <div className="home-heading">
+            <h2>Hi, {identity.displayName}</h2>
+            {!seat && (
+              <button disabled={busy} onClick={createRoom}>
+                Create room
+              </button>
+            )}
+          </div>
+          {seat ? (
             <>
               <p>
-                You have a seat at <strong>{rooms[0].invite}</strong>. Leave
-                from the lobby to switch tables.
+                You’re seated at <strong>{seat.replace(/^@/, "")}</strong>. This
+                browser can play at one table at a time.
               </p>
-              <a className="resume" href={invitePath(rooms[0].invite)}>
-                Return to table
+              <a className="resume" href={invitePath(seat)}>
+                Open current table
               </a>
             </>
           ) : (
             <>
-              <button disabled={busy} onClick={createRoom}>
-                {busy ? "Preparing your room…" : "Create room"}
-              </button>
-              <form
-                className="join-code"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const code = String(
-                    new FormData(e.currentTarget).get("code"),
-                  ).trim();
-                  if (
-                    /^@[a-z0-9_-]{1,38}$/i.test(code) ||
-                    /^[A-Z0-9]{7}$/.test(code)
-                  )
-                    location.assign(invitePath(code));
-                  else if (/^[a-z0-9_-]{1,38}$/i.test(code))
-                    location.assign(invitePath("@" + code));
-                  else setError("Enter a host name or room code.");
-                }}
-              >
+              <form className="join-code" onSubmit={joinTable}>
+                <label htmlFor="code">Join a table</label>
                 <input
-                  name="code"
+                  id="code"
                   aria-label="Room code"
-                  placeholder="@host or room code"
+                  placeholder="Room code or invite link"
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setError("");
+                  }}
                   required
                 />
-                <button className="secondary">Join</button>
+                <button disabled={busy || !code.trim()}>Join</button>
               </form>
             </>
           )}
+          {error && <p role="alert">{error}</p>}
         </section>
       )}
-      {error && <p role="alert">{error}</p>}
+      {!identity && error && <p role="alert">{error}</p>}
     </div>
-  );
-}
-
-function Room({ roomId }: { roomId: string }) {
-  const [view, setView] = useState<(RoomView & { invite: string }) | null>(
-    null,
-  );
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    retryRequest(() =>
-      request<RoomView & { invite: string }>(`/api/rooms/${roomId}/join`, {}),
-    )
-      .then((result) => {
-        if (active) {
-          history.replaceState(null, "", invitePath(result.invite));
-          setView(result);
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(errorText(cause));
-      });
-    return () => {
-      active = false;
-    };
-  }, [roomId]);
-  return view ? (
-    <ConnectedRoom initialView={view} />
-  ) : (
-    <section>
-      <p>{error || "Joining the room…"}</p>
-      <a href="/">Back to your rooms</a>
-    </section>
   );
 }
 
 function ConnectedRoom({
   initialView,
+  copied,
 }: {
-  initialView: RoomView & { invite: string };
+  initialView: JoinedRoom;
+  copied?: Promise<boolean>;
 }) {
   const [view, setView] = useState<RoomView>(initialView);
   const board = view.board;
@@ -227,14 +289,12 @@ function ConnectedRoom({
   useEffect(() => {
     if (view.creatorId === initialView.creatorId) return;
     let active = true;
-    request<RoomView & { invite: string }>(
-      "/api/rooms/" + view.roomId + "/join",
-      {},
-    )
-      .then((result) => {
-        if (active) {
-          setInvite(result.invite);
-          history.replaceState(null, "", invitePath(result.invite));
+    home()
+      .then(({ room }) => {
+        if (active && room?.roomId === view.roomId) {
+          setCopyStatus("");
+          setInvite(room.invite);
+          history.replaceState(null, "", invitePath(room.invite));
         }
       })
       .catch(() => setError("Refresh to get the new host link."));
@@ -244,9 +304,33 @@ function ConnectedRoom({
   }, [view.creatorId, view.roomId, initialView.creatorId]);
 
   const [connected, setConnected] = useState(false);
+  const [showRetry, setShowRetry] = useState(false);
+  useEffect(() => {
+    if (connected) {
+      setShowRetry(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowRetry(true), 2500);
+    return () => clearTimeout(timer);
+  }, [connected]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [online, setOnline] = useState<string[]>();
+  useEffect(() => {
+    let active = true;
+    copied?.then((success) => {
+      if (active && success) setCopyStatus("Link copied");
+    });
+    return () => {
+      active = false;
+    };
+  }, [copied]);
+  useEffect(() => {
+    if (copyStatus !== "Link copied") return;
+    const timer = setTimeout(() => setCopyStatus(""), 5500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
   const pendingKey = `skibov2:stock:${view.roomId}:${view.viewer.id}`;
   const [pending, setPending] = useState<StockSizeRequest | null>(() => {
     try {
@@ -264,19 +348,75 @@ function ConnectedRoom({
     );
   }
 
+  const leaving = useRef(false);
   const agent = useAgent({
     agent: "GameRoom",
     name: view.roomId,
-    onOpen: () => setConnected(true),
+    connectionTimeout: 3500,
+    minReconnectionDelay: 250,
+    maxReconnectionDelay: 3000,
+    reconnectionDelayGrowFactor: 1.6,
     onClose: () => setConnected(false),
     onError: () => setConnected(false),
     onMessage: (event) => {
       if (typeof event.data !== "string") return;
       const message = JSON.parse(event.data);
-      if (message.type === "left-room") location.replace("/");
-      if (message.type === "room-view") acceptView(message.view as RoomView);
+      if (message.type === "presence") setOnline(message.ids);
+      if (message.type === "left-room" && !leaving.current)
+        location.replace("/");
+      if (message.type === "room-view") {
+        acceptView(message.view as RoomView);
+        setConnected(navigator.onLine);
+      }
     },
   });
+
+  useEffect(() => {
+    // A suspended mobile tab can wake with an apparently open, dead socket.
+    let generation = 0;
+    function pause() {
+      generation++;
+      setConnected(false);
+    }
+    async function resume() {
+      if (document.hidden || leaving.current || !navigator.onLine) return;
+      pause();
+      const attempt = generation;
+      if (agent.readyState !== WebSocket.OPEN) {
+        if (agent.readyState !== WebSocket.CONNECTING) agent.reconnect();
+        return;
+      }
+      try {
+        const fresh = await agent.call<RoomView>("getView", [], {
+          timeout: 1200,
+        });
+        if (attempt !== generation || agent.readyState !== WebSocket.OPEN)
+          return;
+        acceptView(fresh);
+        setConnected(navigator.onLine);
+      } catch {
+        if (attempt === generation && !leaving.current) agent.reconnect();
+      }
+    }
+    function visibility() {
+      if (document.hidden) generation++;
+      else void resume();
+    }
+    function restore(e: PageTransitionEvent) {
+      if (e.persisted) void resume();
+    }
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", pause);
+    return () => {
+      generation++;
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", pause);
+    };
+  }, [agent]);
 
   async function changeStockSize(input: StockSizeRequest) {
     setBusy(true);
@@ -341,13 +481,16 @@ function ConnectedRoom({
   }
 
   async function leave() {
+    leaving.current = true;
     setBusy(true);
     try {
       await request("/api/rooms/" + view.roomId + "/leave", {
         revision: view.revision,
+        gameId: board?.gameId,
       });
       location.replace("/");
     } catch (cause) {
+      leaving.current = false;
       setError(errorText(cause));
       setBusy(false);
     }
@@ -356,7 +499,7 @@ function ConnectedRoom({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(location.href);
-      setCopyStatus("Invite copied");
+      setCopyStatus("Link copied");
     } catch {
       setCopyStatus("Select and copy the invite link below.");
     }
@@ -372,15 +515,18 @@ function ConnectedRoom({
       data-room-revision={view.revision}
     >
       <div className="room-heading">
-        <a className="brand" href="/">
-          Skibo
-        </a>
+        <span className="brand">Skibo</span>
         {!connected && (
           <span role="status" className="connection">
             Reconnecting…
+            {showRetry && (
+              <button className="secondary" onClick={() => agent.reconnect()}>
+                Retry
+              </button>
+            )}
           </span>
         )}
-        {board && (
+        {!board && (
           <button
             className="help"
             aria-label="How to play"
@@ -411,6 +557,16 @@ function ConnectedRoom({
           <Table
             key={board.gameId}
             board={board}
+            online={
+              connected && online
+                ? new Set(
+                    view.participants.flatMap((p, i) =>
+                      online.includes(p.id) ? [board.players[i]!.name] : [],
+                    ),
+                  )
+                : undefined
+            }
+            onLeave={leave}
             busy={busy || !connected}
             onEnd={
               view.creatorId === view.viewer.id
@@ -437,6 +593,9 @@ function ConnectedRoom({
               })
             }
           />
+        </>
+      ) : (
+        <>
           <dialog className="rules">
             <h2>How to play</h2>
             <p>
@@ -451,17 +610,47 @@ function ConnectedRoom({
             </p>
 
             <form method="dialog">
-              <button>Back to game</button>
+              <button>Got it</button>
             </form>
           </dialog>
-        </>
-      ) : (
-        <>
           <section className="setup" aria-busy={!!pending && busy}>
-            <div className="lobby-title">
-              <h2>The lobby</h2>
+            <div className="lobby-title" data-long={invite.length > 11}>
+              <div className="invite">
+                <span className="label">Room code</span>
+                <div className="code-line">
+                  <h2 className="code">{invite.replace(/^@/, "")}</h2>
+                  <button
+                    className="copy"
+                    aria-label="Copy invite link"
+                    title="Copy invite link"
+                    onClick={copyLink}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {copyStatus === "Link copied" ? (
+                        <path d="m4 12 5 5L20 6" />
+                      ) : (
+                        <>
+                          <rect x="8" y="8" width="13" height="13" rx="3" />
+                          <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9c0 1 .6 1 2 1" />
+                        </>
+                      )}
+                    </svg>
+                  </button>
+                </div>
+              </div>
               {host && (
                 <button
+                  className="start"
                   data-locked={view.participants.length < 2 || tooMany}
                   disabled={
                     busy ||
@@ -476,10 +665,32 @@ function ConnectedRoom({
                 </button>
               )}
             </div>
+            <div
+              className="invite-status"
+              data-copied={copyStatus === "Link copied"}
+              role="status"
+            >
+              {copyStatus ||
+                (view.participants.length < 2
+                  ? "Invite a friend to start"
+                  : "")}
+            </div>
+            {copyStatus.startsWith("Select") && (
+              <input
+                aria-label="Invite link"
+                value={location.href}
+                readOnly
+                onFocus={(e) => e.target.select()}
+              />
+            )}
             {endedEarly && (
               <p role="status">
-                {host ? "You ended the game." : "The host ended the game."} No
-                winner was declared.
+                {view.participants.length === 1
+                  ? "The other player left. The game ended."
+                  : host
+                    ? "You ended the game."
+                    : "The host ended the game."}{" "}
+                No winner was declared.
               </p>
             )}
             {host ? (
@@ -524,9 +735,6 @@ function ConnectedRoom({
                 {tooMany && (
                   <p>Choose 20 or fewer stock cards for this group.</p>
                 )}
-                {view.participants.length < 2 && (
-                  <p>Share your link to bring someone in.</p>
-                )}
               </>
             ) : (
               <p className="waiting">
@@ -536,24 +744,6 @@ function ConnectedRoom({
             )}
           </section>
           <section className="roster">
-            <div className="lobby-title">
-              <div>
-                <span className="label">Your table</span>
-                <strong className="code">{invitePath(invite)}</strong>
-              </div>
-              <button className="secondary" onClick={copyLink}>
-                Copy invite link
-              </button>
-            </div>
-            {copyStatus && <p role="status">{copyStatus}</p>}
-            {copyStatus.startsWith("Select") && (
-              <input
-                aria-label="Invite link"
-                value={location.href}
-                readOnly
-                onFocus={(e) => e.target.select()}
-              />
-            )}
             <h3>
               Players <span>{view.participants.length} / 6</span>
             </h3>
@@ -563,8 +753,18 @@ function ConnectedRoom({
                   <i className="avatar" data-seat={i} aria-hidden="true">
                     {Array.from(player.displayName)[0]}
                   </i>
-                  {player.displayName}
-                  {player.id === view.viewer.id && " (you)"}
+                  <span>
+                    {player.displayName}
+                    {player.id === view.viewer.id && " (you)"}
+                  </span>
+                  {connected && online && player.id !== view.viewer.id && (
+                    <span
+                      className="availability"
+                      data-online={online.includes(player.id)}
+                    >
+                      {online.includes(player.id) ? "Online" : "Offline"}
+                    </span>
+                  )}
                   {player.id === view.creatorId && (
                     <span className="badge">Host</span>
                   )}
@@ -577,6 +777,19 @@ function ConnectedRoom({
                 disabled={busy || !connected}
                 onClick={leave}
               >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  stroke="currentColor"
+                  fill="none"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5" />
+                </svg>
                 Leave room
               </button>
             </div>

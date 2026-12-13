@@ -80,8 +80,12 @@ try {
   const reopened = await restored.newPage();
   await reopened.goto(roomUrl);
   await reopened.locator('[data-online="true"]').waitFor();
-  if ((await reopened.locator("#turn-heading").innerText()) !== "Guest’s turn")
+  if ((await reopened.locator("#turn-heading strong").innerText()) !== "Guest")
     throw new Error("Turn changed");
+  await reopened.locator(".last-turn").click();
+  if (!(await reopened.locator(".recap").innerText()).includes("Discarded"))
+    throw new Error("Lost turn recap");
+  await reopened.locator(".recap button").click();
   if (
     (await reopened
       .locator("[data-room]")

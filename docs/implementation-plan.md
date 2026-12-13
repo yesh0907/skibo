@@ -6,6 +6,18 @@
 - Current deployment — [skibov2](https://skibov2.yeshc.workers.dev) from `t3/rebuild-game-specs`, using `v2/wrangler.jsonc`.
 - The Phase 0–5 sections below record v1 history.
 
+## Joining and returning to a table
+
+- [x] Resume an existing seat directly from home without writing membership. Keep failed joins inline and support a room code or pasted invite.
+- [x] Show the host handle as the room code. Confirm clipboard success, provide manual copying when blocked, and keep the rules in the lobby.
+- [x] Report per-player socket presence across tabs without changing the room revision or removing disconnected players.
+
+## Turn handoff and recovery
+
+- [x] Put turn labels beside the active player, animate deals and refills with a reduced-motion option, and show the previous turn's public plays after reconnect.
+- [x] Skip redundant profile and directory requests on return. Refresh on mobile resume and wait for a current server view before enabling moves.
+- [x] Allow confirmed departures during play. Transfer the host, recycle the departing seat's cards, preserve turn order and return a lone player to the lobby without a winner.
+
 ## End a game early
 
 - [x] Let the host end an active round on any turn after confirmation. Return everyone to the same lobby without a winner and preserve the invite, roster and stock size.

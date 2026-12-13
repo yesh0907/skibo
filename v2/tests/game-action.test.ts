@@ -202,3 +202,54 @@ test("only the host can end active play and a retry cannot end a later game", ()
     }),
   ).toBe("InvalidAction");
 });
+
+test("last turn exposes wild and stock plays in order without hand positions or draws", () => {
+  const { run, input, room } = fixture();
+  const stock = room().gameState!.players[0]!.stockPile;
+  stock.splice(-2, 2, 2, 0);
+  for (const [i, cardValue] of [0, 2].entries()) {
+    const play = {
+      ...input,
+      actionId: "stock" + i,
+      expectedRevision: 8 + i,
+      action: {
+        ...input.action,
+        gameRevision: i,
+        command: {
+          type: "playCard",
+          source: { type: "stockPile" },
+          cardValue,
+          destinationIndex: 2,
+        },
+      },
+    };
+    expect(run("a", play)).toBe("saved");
+    expect(run("a", play)).toBe("retry");
+  }
+  expect(projectRoom(room(), "b").board!.lastTurn).toBeUndefined();
+  expect(
+    run("a", {
+      ...input,
+      expectedRevision: 10,
+      action: { ...input.action, gameRevision: 2 },
+    }),
+  ).toBe("saved");
+  expect(projectRoom(room(), "b").board!.lastTurn).toEqual({
+    name: "1 · Sam",
+    ending: "discard",
+    card: input.action.command.cardValue,
+    pile: input.action.command.discardPileIndex + 1,
+    plays: [
+      { card: 0, source: "stockPile", value: 1, pile: 3 },
+      { card: 2, source: "stockPile", value: 2, pile: 3 },
+    ],
+  });
+  expect(
+    run("a", {
+      actionId: "end",
+      expectedRevision: 11,
+      action: { type: "endGame", gameId: room().gameId },
+    }),
+  ).toBe("saved");
+  expect(room().lastTurn).toBeUndefined();
+});

@@ -30,7 +30,7 @@ export async function seat(db: D1Database, id: string) {
   return db
     .prepare(
       `SELECT m.room_id AS roomId, c.completed, c.attempt_id AS attemptId,
-    c.player_id AS owner, coalesce('@'||p.handle,c.invite) AS invite
+    c.player_id AS owner, c.host_id AS hostId, coalesce('@'||p.handle,c.invite) AS invite
     FROM memberships m JOIN creation_attempts c USING(room_id)
     LEFT JOIN players p ON p.id=c.host_id WHERE m.player_id=?`,
     )
@@ -40,6 +40,7 @@ export async function seat(db: D1Database, id: string) {
       completed: number;
       attemptId: string;
       owner: string;
+      hostId: string | null;
       invite: string;
     }>();
 }

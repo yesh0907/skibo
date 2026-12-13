@@ -183,9 +183,33 @@ test("quick drops stay placed and discard stacks reveal buried ranks without a d
     await expect(page.getByText("Start game")).toBeEnabled();
     await page.getByText("Start game").click();
     const ranks: string[] = [];
+    await expect(page.locator(".your-turn")).toBeVisible();
+    await page.evaluate(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        if (
+          this.matches(".hand > div") &&
+          Array.isArray(frames) &&
+          frames[0]?.opacity === 0
+        )
+          document.body.dataset.drawn =
+            this.querySelector(".card")!.getAttribute("data-value")!;
+        return animate.call(this, frames, options);
+      };
+    });
     for (const [i, tab] of [page, guest, page].entries()) {
       const source = tab.locator(".hand .card").first();
       await expect(source).toBeEnabled();
+      if (i === 2) {
+        const drawn = await page
+          .locator(".hand .card")
+          .last()
+          .getAttribute("data-value");
+        await expect(page.locator("body")).toHaveAttribute(
+          "data-drawn",
+          drawn!,
+        );
+      }
       const rank = await source.getAttribute("data-value");
       if (tab === page) ranks.unshift(rank!);
       const pile = tab.locator(".discard-piles .pile-slot").first();

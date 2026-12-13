@@ -86,9 +86,7 @@ test("two identities, private views, reconnects, same-seat tabs, and safe RPC re
     await alice
       .getByRole("button", { name: "Create room", exact: true })
       .click();
-    await expect(
-      alice.getByRole("heading", { name: "The lobby", exact: true }),
-    ).toBeVisible();
+    await expect(alice.locator(".lobby .code")).toBeVisible();
     await expect(alice.locator("[data-room]")).toHaveAttribute(
       "data-online",
       "true",
@@ -193,9 +191,7 @@ test("two identities, private views, reconnects, same-seat tabs, and safe RPC re
     });
 
     await alice.setViewportSize({ width: 390, height: 844 });
-    await expect(
-      alice.getByRole("heading", { name: "The lobby", exact: true }),
-    ).toBeVisible();
+    await expect(alice.locator(".lobby .code")).toBeVisible();
     expect(
       await alice.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -253,9 +249,7 @@ test("clients cannot replace server state or route to another player's room", as
 }) => {
   await identify(page, "Creator");
   await page.getByRole("button", { name: "Create room", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "The lobby", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".lobby .code")).toBeVisible();
   await expect(page.locator("[data-room]")).toHaveAttribute(
     "data-online",
     "true",
@@ -361,9 +355,7 @@ test("a lost creation response and a lost action reply are safe to retry", async
   });
   await identify(page, "Interrupted response");
   await page.getByRole("button", { name: "Create room", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "The lobby", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".lobby .code")).toBeVisible();
   expect(creations).toBe(2);
   await expect(page.locator("[data-room]")).toHaveAttribute(
     "data-online",
@@ -426,10 +418,146 @@ test("one seat survives concurrent creates and blocks other tables until departu
   await expect(page.getByText(/Leave your current table/)).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Create room", { exact: true })).toHaveCount(0);
-  await page.getByText(/Return to table/).click();
+  await expect(page).toHaveURL(links[0]!);
   await page.getByText("Leave room").click();
   await expect(page.getByText("Create room", { exact: true })).toBeVisible();
   await page.goto(other.url());
   await expect(page.locator(".players li")).toHaveCount(2);
   await other.close();
+});
+
+test("room code, clipboard confirmation, inline join errors and lobby-only rules", async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      const record = (value: string) => {
+        document.documentElement.dataset.copied = value;
+      };
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          write: async ([item]: ClipboardItem[]) =>
+            record(await (await item!.getType("text/plain")).text()),
+          writeText: async (text: string) => record(text),
+        },
+      });
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await identify(page, "Dune");
+    await page
+      .getByLabel("Room code")
+      .fill("missing-" + crypto.randomUUID().slice(0, 8));
+    await page.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(page.locator(".home [role=alert]")).toContainText(
+      "No open table",
+    );
+    await expect(page).toHaveURL(/\/$/);
+    await page.screenshot({ path: "v2/test-results/home-error.png" });
+    await page.getByText("Create room", { exact: true }).click();
+    await expect(page.getByText("Link copied")).toBeVisible();
+    const url = page.url();
+    await expect(page.locator("html")).toHaveAttribute("data-copied", url);
+    await expect(page.locator(".code")).toHaveText(
+      new URL(url).pathname.split("/").pop()!,
+    );
+    await page.screenshot({ path: "v2/test-results/created.png" });
+    await page.getByRole("button", { name: "How to play" }).click();
+    await page.getByText("Got it").click();
+    await identify(guest, "Eve");
+    await guest.getByLabel("Room code").fill(url);
+    await guest.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(guest.locator(".waiting")).toBeVisible();
+    await page.getByText("Start game").click();
+    await expect(page.locator(".hand")).toBeVisible();
+    await expect(page.getByRole("button", { name: "How to play" })).toHaveCount(
+      0,
+    );
+    await guest.goto("/");
+    await expect(guest.locator(".game-view")).toBeVisible();
+    await expect(guest).toHaveURL(url);
+    await page.locator(".end-game").click();
+    await page.locator(".end-dialog .destructive:visible").click();
+    await guest.getByText("Leave room").click();
+    await expect(guest.locator(".home")).toBeVisible();
+    await page.getByText("Leave room").click();
+    await expect(page.locator(".home")).toBeVisible();
+  } finally {
+    await guest.close();
+  }
+});
+
+test("each player stays online until their final tab closes, and can resume by code", async ({
+  page,
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const guest = await context.newPage();
+  try {
+    await identify(page, "Daisy");
+    await page.getByText("Create room", { exact: true }).click();
+    const code = await page.locator(".code").innerText();
+    await identify(guest, "Miles");
+    await guest.getByLabel("Room code").fill(code);
+    await guest.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(page.locator(".players .availability")).toHaveText("Online");
+    const extra = await guest.context().newPage();
+    await extra.goto("/");
+    await expect(
+      extra.locator('[data-room][data-online="true"]'),
+    ).toBeVisible();
+    await page.getByText("Start game").click();
+    await expect(page.locator(".rival .availability")).toHaveText("Online");
+    await extra.close();
+    await expect(page.locator(".rival .availability")).toHaveText("Online");
+    await guest.goto("about:blank");
+    await expect(page.locator(".rival .availability")).toHaveText("Offline");
+    await guest.goto("/");
+    await expect(page.locator(".rival .availability")).toHaveText("Online");
+    await expect(page.locator(".game-view")).toHaveAttribute(
+      "data-revision",
+      "0",
+    );
+    await guest.locator(".leave-table").click();
+    await guest
+      .getByRole("dialog", { name: "Leave the table?" })
+      .locator(".destructive")
+      .click();
+    await expect(guest.locator(".home")).toBeVisible();
+    await page.getByText("Leave room").click();
+    await expect(page.locator(".home")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("blocked clipboard offers manual copy and leaving releases every tab", async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await identify(page, "Juniper");
+  await page.getByText("Create room", { exact: true }).click();
+  await expect(page.locator(".lobby")).toBeVisible();
+  await expect(page.getByText("Link copied")).toHaveCount(0);
+  await page.getByLabel("Copy invite link").click();
+  await expect(page.getByLabel("Invite link", { exact: true })).toHaveValue(
+    page.url(),
+  );
+  const extra = await context.newPage();
+  const joins: string[] = [];
+  extra.on("request", (req) => {
+    if (req.url().endsWith("/join")) joins.push(req.url());
+  });
+  await extra.goto("/");
+  await expect(extra.locator(".lobby[data-online=true]")).toBeVisible();
+  await page.getByText("Leave room").click();
+  for (const tab of [extra, page])
+    await expect(tab.locator(".home")).toBeVisible();
+  expect(joins).toEqual([]);
+  await extra.reload();
+  await expect(extra.locator(".home")).toBeVisible();
 });

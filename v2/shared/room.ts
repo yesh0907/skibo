@@ -25,8 +25,18 @@ export type GameAction =
   | { type: "rematch"; gameId: string }
   | { type: "returnToLobby"; gameId: string };
 export type Operation = SetStockSizeOp | StartGameOp | GameAction;
+export type TurnPlay = {
+  card: number;
+  source: Command["source"]["type"];
+  pile: number;
+  value: number;
+};
+export type TurnRecap = { name: string; plays: TurnPlay[] } & (
+  { ending: "discard"; card: number; pile: number } | { ending: "left" }
+);
 export type Board = Exclude<PlayerView, { status: "waiting" }> & {
   turn: number;
+  lastTurn?: TurnRecap;
 };
 
 type ReceiptPayload = {
@@ -48,6 +58,8 @@ export type RoomSnapshot = {
   gameId?: string;
   gameRevision?: number;
   turn?: number;
+  lastTurn?: TurnRecap;
+  plays?: TurnPlay[];
   lastActive?: number;
   gameState: GameState | null;
 };
@@ -97,22 +109,14 @@ function projectBoard(room: RoomSnapshot, viewer: string): Board | null {
   if (!state) return null;
   if (!room.gameId || room.gameRevision === undefined || !room.turn)
     throw new Error("Missing game metadata");
-  // The table uses names as keys. Disambiguate every seat if names collide.
-  const unique =
-    new Set(room.participants.map((p) => p.displayName)).size ===
-    room.participants.length;
-  const names = new Map(
-    room.participants.map((p, i) => [
-      p.id,
-      unique ? p.displayName : i + 1 + " · " + p.displayName,
-    ]),
-  );
+  const names = seatNames(room);
   const current = state.players[state.currentPlayerIndex]!.name;
   const currentPlayerName = names.get(current)!;
   const common = {
     gameId: room.gameId,
     revision: room.gameRevision,
     turn: room.turn,
+    lastTurn: room.lastTurn,
     viewerName: names.get(viewer)!,
     currentPlayerName,
     buildPiles: state.buildPiles,
@@ -147,5 +151,18 @@ function projectBoard(room: RoomSnapshot, viewer: string): Board | null {
 export function isExpired(room: RoomSnapshot, now = Date.now()) {
   return (
     room.lastActive !== undefined && now - room.lastActive >= 30 * 86400000
+  );
+}
+
+export function seatNames(room: RoomSnapshot) {
+  // The table uses names as keys. Disambiguate every seat if names collide.
+  const unique =
+    new Set(room.participants.map((p) => p.displayName)).size ===
+    room.participants.length;
+  return new Map(
+    room.participants.map((p, i) => [
+      p.id,
+      unique ? p.displayName : i + 1 + " · " + p.displayName,
+    ]),
   );
 }

@@ -15,11 +15,13 @@ import type { Board } from "../shared/room";
 const rank = (value: number) => value || "Wild";
 
 function Opponent({
+  online,
   player,
   active,
   index,
   total,
 }: {
+  online?: boolean;
   index: number;
   total: number;
   player: Board["players"][number];
@@ -33,7 +35,15 @@ function Opponent({
   return (
     <article className="rival" ref={ref} data-active={active}>
       <div className="rival-info">
-        <strong>{player.name}</strong>
+        <div aria-live="polite" id={active ? "turn-heading" : undefined}>
+          {active && <span className="current-turn">Current turn</span>}
+          <strong>{player.name}</strong>
+          {online !== undefined && (
+            <span className="availability" data-online={online}>
+              {online ? "Online" : "Offline"}
+            </span>
+          )}
+        </div>
         <div className="backs" aria-label={player.handCount + " hidden cards"}>
           {Array.from({ length: player.handCount }, (_, i) => (
             <i
@@ -111,9 +121,11 @@ type Selection = {
   discard?: DiscardCardCommand;
 };
 export function Table({
+  online,
   board,
   busy,
   onCommand,
+  onLeave,
   onEnd,
   onReset,
   onRematch,
@@ -121,13 +133,18 @@ export function Table({
 }: {
   board: Board;
   busy: boolean;
+  online?: Set<string>;
   onCommand: (command: Command) => void;
+  onLeave: () => void;
   onEnd?: () => void;
   onReset?: () => void;
   onRematch?: () => void;
   hostName: string;
 }) {
   const previous = useRef(board);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+  const historyDialog = useRef<HTMLDialogElement>(null);
+  const recap = board.lastTurn;
   const endDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     // Stop native page panning even before the touch sensor crosses its threshold.
@@ -143,6 +160,68 @@ export function Table({
     document.addEventListener("touchmove", stopPan, { passive: false });
     return () => document.removeEventListener("touchmove", stopPan);
   }, []);
+  const hand = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const before = previous.current;
+    if (
+      matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      board.status !== "playing"
+    )
+      return;
+    const oldCount = before.players.find(
+      (p) => p.name === before.viewerName,
+    )!.handCount;
+    const count = hand.current!.childElementCount;
+    const deal = before === board && board.revision === 0;
+    const refill = board.isYourTurn && count > oldCount;
+    if (!deal && !refill) {
+      if (board.isYourTurn && !before.isYourTurn) {
+        // On the first rotation there may already be five cards.
+        for (const [i, slot] of Array.from(hand.current!.children).entries())
+          slot.animate(
+            [
+              { translate: "0 5px" },
+              { translate: "0 -5px" },
+              { translate: "0 0" },
+            ],
+            { duration: 300, delay: i * 38, easing: "ease-out" },
+          );
+      }
+      return;
+    }
+    // Playing the last card refills the whole hand in the same revision.
+    const start = deal || before.isYourTurn ? 0 : oldCount;
+    const bounds = hand.current!.getBoundingClientRect();
+    const origin = document
+      .querySelector(".build-zone")!
+      .getBoundingClientRect();
+    for (const [i, slot] of Array.from(hand.current!.children)
+      .slice(start)
+      .entries()) {
+      const rect = slot.getBoundingClientRect();
+      const dx = origin.right - rect.right;
+      const dy =
+        origin.top + origin.height / 2 - bounds.top - bounds.height / 2;
+      slot.animate(
+        [
+          {
+            translate: dx + "px " + dy + "px",
+            rotate: "16deg",
+            scale: ".72",
+            opacity: 0,
+          },
+          { opacity: 1, offset: 0.25 },
+          { translate: "0px 0px", rotate: "0deg", scale: "1", opacity: 1 },
+        ],
+        {
+          duration: 300,
+          delay: i * 52,
+          easing: "cubic-bezier(.18,.76,.24,1)",
+          fill: "backwards",
+        },
+      );
+    }
+  }, [board]);
   // Only remote plays need to travel across the board after acknowledgement.
   useLayoutEffect(() => {
     const before = previous.current;
@@ -337,7 +416,7 @@ export function Table({
         ? "Updating…"
         : board.isYourTurn
           ? "Tap or drag a card"
-          : "Your cards unlock on your turn";
+          : "Waiting for your turn";
   return (
     <>
       <main
@@ -350,18 +429,27 @@ export function Table({
         }}
       >
         <div className="turn-bar" data-active={board.isYourTurn}>
-          <h1
-            key={done ? "winner" : board.turn}
-            id="turn-heading"
-            data-mine={board.isYourTurn}
-            aria-live="polite"
-          >
-            {done
-              ? board.winnerName + " wins!"
-              : board.isYourTurn
-                ? "Your turn"
-                : board.currentPlayerName + "’s turn"}
-          </h1>
+          {done ? (
+            <h1 id="turn-heading">{board.winnerName} wins!</h1>
+          ) : (
+            <>
+              {recap && (
+                <button
+                  className="last-turn"
+                  onClick={() => historyDialog.current?.showModal()}
+                >
+                  Last turn
+                </button>
+              )}
+              <button
+                className="leave-table"
+                disabled={busy}
+                onClick={() => leaveDialog.current?.showModal()}
+              >
+                Leave table
+              </button>
+            </>
+          )}
           {!done && onEnd && (
             <button
               className="end-game"
@@ -394,6 +482,7 @@ export function Table({
               total={others.length}
               key={p.name}
               player={p}
+              online={online?.has(p.name)}
               active={!done && p.name === board.currentPlayerName}
             />
           ))}
@@ -448,7 +537,15 @@ export function Table({
         </section>
         <div className="action-bar" data-armed={!!armed}>
           <div aria-live="polite">
-            {done ? "Game complete" : prompt}
+            {board.isYourTurn && !selected && !busy ? (
+              <span key={board.turn} id="turn-heading" className="your-turn">
+                Your turn
+              </span>
+            ) : done ? (
+              "Game complete"
+            ) : (
+              prompt
+            )}
             {armed && canBuild && <small>This card can build!</small>}
           </div>
           {selected && !dragging && (
@@ -484,7 +581,7 @@ export function Table({
           </div>
           <div>
             <h2>Your hand</h2>
-            <div className="hand">
+            <div className="hand" ref={hand}>
               {me.cardsInHand!.map((value, index) => (
                 <div
                   key={index + "-" + value}
@@ -564,6 +661,73 @@ export function Table({
           </div>
         </section>
       </main>
+      {recap && (
+        <dialog
+          ref={historyDialog}
+          className="recap"
+          aria-labelledby="recap-title"
+        >
+          <h2 id="recap-title">Last turn · {recap.name}</h2>
+          <ol>
+            {recap.plays.map((play, i) => (
+              <li key={i}>
+                <b>{play.card === 0 ? "Wild as " + play.value : play.card}</b>
+                <span>
+                  from{" "}
+                  {play.source === "stockPile" ? (
+                    <strong>stock</strong>
+                  ) : play.source === "hand" ? (
+                    "hand"
+                  ) : (
+                    "discards"
+                  )}{" "}
+                  → build {play.pile}
+                </span>
+              </li>
+            ))}
+            <li>
+              {recap.ending === "left" ? (
+                "Left the table"
+              ) : (
+                <>
+                  Discarded <b>{rank(recap.card)}</b> to pile {recap.pile}
+                </>
+              )}
+            </li>
+          </ol>
+          <form method="dialog">
+            <button>Close</button>
+          </form>
+        </dialog>
+      )}
+      <dialog
+        ref={leaveDialog}
+        className="end-dialog"
+        aria-labelledby="leave-title"
+      >
+        <h2 id="leave-title">Leave the table?</h2>
+        <p>
+          {done
+            ? "The remaining players will return to the lobby."
+            : others.length === 1
+              ? "The game will end without a winner. The other player will return to the lobby."
+              : "The game will continue without you. You can rejoin after this round."}
+          {onEnd && " " + others[0]!.name + " will become host."}
+        </p>
+        <form method="dialog">
+          <button className="secondary">Stay</button>
+          <button
+            className="destructive"
+            disabled={busy}
+            onClick={() => {
+              leaveDialog.current?.close();
+              onLeave();
+            }}
+          >
+            Leave table
+          </button>
+        </form>
+      </dialog>
       {!done && onEnd && (
         <dialog
           className="end-dialog"
@@ -596,6 +760,7 @@ export function Table({
           board={board}
           busy={busy}
           hostName={hostName}
+          onLeave={() => leaveDialog.current?.showModal()}
           onReset={onReset}
           onRematch={onRematch}
         />
@@ -641,6 +806,7 @@ function DropPile({
 }
 
 function Results({
+  onLeave,
   board,
   busy,
   hostName,
@@ -649,6 +815,7 @@ function Results({
 }: {
   board: Board;
   busy: boolean;
+  onLeave: () => void;
   hostName: string;
   onReset?: () => void;
   onRematch?: () => void;
@@ -700,6 +867,9 @@ function Results({
       )}
       <button className="inspect" onClick={() => modal.current?.close()}>
         View final table
+      </button>
+      <button className="inspect" disabled={busy} onClick={onLeave}>
+        Leave table
       </button>
     </dialog>
   );

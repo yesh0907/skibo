@@ -101,6 +101,19 @@ export default {
       const identity = await storageOperation(() =>
         getIdentity(request, env.DB),
       );
+      if (url.pathname === "/api/home" && request.method === "GET") {
+        const current = identity && (await seat(env.DB, identity.id));
+        if (!identity || !current?.completed)
+          return success({ identity, room: null });
+        const agent = await getAgentByName(env.GameRoom, current.roomId);
+        const view = await agent.resume(identity.id);
+        if (!view) return success({ identity, room: null });
+        const invite =
+          current.hostId === view.creatorId && current.invite.startsWith("@")
+            ? current.invite
+            : "@" + (await handleFor(env.DB, view.participants[0]!));
+        return success({ identity, room: { ...view, invite } });
+      }
       if (url.pathname === "/api/me" && request.method === "GET")
         return success(identity);
       if (url.pathname === "/api/identity" && request.method === "POST") {
@@ -196,15 +209,18 @@ export default {
       const leave = url.pathname.match(/^\/api\/rooms\/([^/]+)\/leave$/);
       if (leave && request.method === "POST") {
         const id = RoomId.parse(leave[1]);
-        const { revision } = z
-          .object({ revision: z.int().nonnegative() })
+        const { revision, gameId } = z
+          .object({
+            revision: z.int().nonnegative(),
+            gameId: z.uuid().optional(),
+          })
           .parse(await request.json());
         const room = await getAgentByName(env.GameRoom, id);
-        const departure = await room.leave(identity.id, revision);
+        const departure = await room.leave(identity.id, revision, gameId);
         if (!departure.ok)
           return failure(
             "CannotLeave",
-            "You can only leave from an up-to-date lobby.",
+            "The table changed. Please try leaving again.",
             409,
           );
         await env.DB.batch([
@@ -224,12 +240,19 @@ export default {
           ])
           .parse(join[1]);
         const record = await env.DB.prepare(
-          `SELECT c.room_id FROM creation_attempts c
+          `SELECT c.room_id, c.host_id, p.handle,
+          EXISTS(SELECT 1 FROM memberships m WHERE m.player_id=? AND m.room_id=c.room_id) AS seated
+          FROM creation_attempts c
           LEFT JOIN players p ON p.id=c.host_id
           WHERE (c.room_id=? OR c.invite=? OR ('@'||p.handle)=?) AND c.completed=1`,
         )
-          .bind(key, key.toUpperCase(), key.toLowerCase())
-          .first<{ room_id: string }>();
+          .bind(identity.id, key, key.toUpperCase(), key.toLowerCase())
+          .first<{
+            room_id: string;
+            host_id: string | null;
+            handle: string | null;
+            seated: number;
+          }>();
         if (!record)
           return failure(
             "RoomNotFound",
@@ -237,8 +260,7 @@ export default {
             404,
           );
         const roomId = record.room_id;
-        const current = await seat(env.DB, identity.id);
-        if (current?.roomId !== roomId) {
+        if (!record.seated) {
           const reservation = await env.DB.prepare(
             "INSERT OR IGNORE INTO memberships(player_id,room_id) VALUES (?,?)",
           )
@@ -250,7 +272,7 @@ export default {
           )
             return failure(
               "AlreadySeated",
-              "Leave your current table in the lobby before joining another.",
+              "Leave your current table before joining another.",
               409,
             );
         }
@@ -263,13 +285,18 @@ export default {
           return Response.json(joined, { status: 409 });
         }
         const host = joined.value.participants[0]!;
-        const handle = await handleFor(env.DB, host);
-        if (host.id !== identity.id) await handleFor(env.DB, identity);
-        await env.DB.prepare(
-          "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id IS NOT ?",
-        )
-          .bind(host.id, roomId, host.id)
-          .run();
+        const handle =
+          record.host_id === host.id && record.handle
+            ? record.handle
+            : await handleFor(env.DB, host);
+        if (!record.seated && host.id !== identity.id)
+          await handleFor(env.DB, identity);
+        if (record.host_id !== host.id)
+          await env.DB.prepare(
+            "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id IS NOT ?",
+          )
+            .bind(host.id, roomId, host.id)
+            .run();
         return success({ ...joined.value, invite: "@" + handle });
       }
       const agent = url.pathname.match(/^\/agents\/game-room\/([^/]+)$/);

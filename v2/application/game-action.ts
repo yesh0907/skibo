@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createGameState } from "../../src/shared/game-state";
 import { CommandSchema } from "../../src/shared/transport";
 import { isCommandLegal, resolveCommand } from "../../src/shared/game-engine";
-import type { RoomSnapshot } from "../shared/room";
+import { seatNames, type RoomSnapshot } from "../shared/room";
 import {
   ActionConflict,
   InvalidAction,
@@ -72,6 +72,8 @@ export function gameAction(playerId: string, raw: unknown) {
       if (room.creatorId !== playerId) return yield* new NotCreator();
       const requiredPhase = action.type === "endGame" ? "playing" : "finished";
       if (room.phase !== requiredPhase) return yield* new InvalidAction();
+      delete next.plays;
+      delete next.lastTurn;
       if (action.type === "rematch") {
         next.phase = "playing";
         next.gameState = createGameState(
@@ -98,8 +100,28 @@ export function gameAction(playerId: string, raw: unknown) {
       const { nextState } = resolveCommand(action.command, game);
       next.gameState = nextState;
       next.gameRevision = action.gameRevision + 1;
-      if (nextState.currentPlayerIndex !== game.currentPlayerIndex)
+      const cmd = action.command;
+      if (cmd.type === "playCard") {
+        next.plays = [
+          ...(room.plays ?? []),
+          {
+            card: cmd.cardValue,
+            source: cmd.source.type,
+            pile: cmd.destinationIndex + 1,
+            value: game.buildPiles[cmd.destinationIndex]!.length + 1,
+          },
+        ];
+      } else {
+        next.lastTurn = {
+          name: seatNames(room).get(playerId)!,
+          plays: room.plays ?? [],
+          ending: "discard",
+          card: cmd.cardValue,
+          pile: cmd.discardPileIndex + 1,
+        };
+        delete next.plays;
         next.turn = room.turn! + 1;
+      }
       if (nextState.isGameOver) next.phase = "finished";
     }
     repo.save(next);

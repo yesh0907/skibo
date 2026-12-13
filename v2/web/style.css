@@ -195,7 +195,7 @@ dialog h2 {
   margin-top: 6px;
 }
 .shell:has(.lobby) {
-  max-width: 610px;
+  max-width: 540px;
   padding-top: clamp(14px, 5vh, 74px);
 }
 .shell:has(.match, .lobby) > header {
@@ -225,6 +225,10 @@ dialog h2 {
   font-size: 13px;
   font-weight: 650;
 }
+.connection button {
+  padding: 7px 10px;
+  font-size: 13px;
+}
 .connection:before {
   content: "";
   height: 8px;
@@ -233,20 +237,20 @@ dialog h2 {
   background: #d84c32;
 }
 .lobby .room-heading {
-  padding-bottom: 20px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
 }
 .lobby-title h2 {
   font-size: clamp(26px, 6vw, 38px);
 }
 .setup {
-  padding-block: 22px;
+  padding-block: 18px;
 }
 .setup p {
   font-size: 14px;
   margin-top: 14px;
 }
-.setup .lobby-title button,
+.setup .start,
 .confirm,
 .results button:first-of-type {
   background: var(--cobalt);
@@ -261,10 +265,10 @@ dialog h2 {
 .sizes button {
   position: relative;
   font:
-    780 25px Sans,
+    720 18px Sans,
     sans-serif;
   padding: 0;
-  aspect-ratio: 1.06;
+  min-height: 46px;
   border: 1.5px solid #aec4cd;
   border-radius: 10px;
   background: #fff;
@@ -277,29 +281,103 @@ dialog h2 {
   border-color: #173895;
   box-shadow: 0 3px #173895;
 }
-.roster .lobby-title {
-  padding: 15px;
-  background: #eeece7;
-  border-radius: 16px;
+.shell:has(.home) {
+  max-width: 440px;
 }
-.roster .secondary {
-  background: var(--ink);
-  color: white;
+.shell > .home {
+  padding: clamp(18px, 5vw, 28px);
+  gap: 20px;
+}
+.home-heading,
+.code-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.home-heading {
+  justify-content: space-between;
+}
+.shell .home-heading h2 {
+  font-size: clamp(21px, 5vw, 26px);
+}
+.home button {
+  padding: 12px 16px;
   font-size: 14px;
-  padding: 11px 14px;
-  flex-shrink: 0;
+  flex: none;
 }
-.label {
+.home .join-code {
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.join-code label {
+  grid-column: 1 / -1;
+}
+.join-code input {
+  padding: 11px;
+}
+.join-code button {
+  background: var(--cobalt);
+}
+.invite {
+  min-width: 0;
+}
+.lobby-title .start {
+  flex: none;
+}
+.copy {
+  color: var(--cobalt);
+  background: #e8eff8;
+  flex: none;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+}
+.invite-status {
+  min-height: 18px;
   font-size: 13px;
   color: var(--sub);
+  margin-top: 3px;
 }
-.code {
-  display: block;
-  font-size: 20px;
-  letter-spacing: -0.04em;
+.invite-status[data-copied="true"] {
+  color: #21624b;
+  font-weight: 650;
+}
+.label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.code-line {
+  margin-top: 3px;
+}
+.availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.availability:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: #a4a5a5;
+  border-radius: 50%;
+}
+.availability[data-online="true"]:before {
+  background: #26805a;
+}
+.rival-info .availability {
+  display: flex;
+  justify-content: center;
+  font-size: clamp(10px, 1.55cqh, 12px);
+  line-height: 1.15;
 }
 .roster h3 {
-  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
   justify-content: flex-start;
 }
 .roster h3 span,
@@ -346,7 +424,20 @@ dialog h2 {
   border-top: 1px solid var(--rule);
   align-items: baseline;
 }
-.leave,
+.leave {
+  gap: 7px;
+  padding: 10px 12px;
+  margin-left: -12px;
+  font-size: 14px;
+  background: none;
+  color: #923f2f;
+}
+@media (hover: hover) {
+  .leave:hover {
+    background: #f9eae3;
+    filter: none;
+  }
+}
 .inspect {
   padding: 5px 0;
   color: var(--sub);
@@ -598,7 +689,7 @@ body:has(.match) {
 .turn-bar {
   position: absolute;
   bottom: 100%;
-  right: 42px;
+  right: 0;
   height: var(--head);
   gap: 9px;
   max-width: calc(100% - 132px);
@@ -611,24 +702,70 @@ body:has(.match) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.turn-bar h1:before {
-  content: "";
+.your-turn,
+.current-turn {
   display: inline-block;
-  border-radius: 50%;
-  width: 8px;
-  height: 8px;
-  margin: 0 9px 1px 4px;
-  background: #92989b;
+  background: #244f58;
+  color: #fffdf7;
+  border-radius: 100px;
+  font-weight: 750;
+  white-space: nowrap;
 }
-.turn-bar h1[data-mine="true"]:before {
-  background: #298568;
-  box-shadow: 0 0 0 4px #2f92621b;
+.your-turn {
+  padding: 6px 22px;
+  font-size: clamp(14px, 2.2cqh, 18px);
+  box-shadow: 0 2px 4px #193b4622;
+}
+.current-turn {
+  padding: 3px 6px;
+  font-size: clamp(10px, 1.55cqh, 13px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .your-turn,
+  .current-turn {
+    animation: turn-arrival 0.42s ease-out;
+  }
+}
+@keyframes turn-arrival {
+  from {
+    transform: translateY(5px) scale(0.86);
+    opacity: 0.2;
+  }
+  56% {
+    transform: translateY(-1px) scale(1.06);
+  }
+}
+.recap ol {
+  padding: 0;
+  margin: 16px 0;
+  overflow-y: auto;
+  max-height: 48dvh;
+}
+.recap li {
+  display: flex;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  align-items: center;
+}
+.recap b,
+.recap strong {
+  color: #205862;
+}
+.recap h2 {
+  overflow-wrap: anywhere;
+}
+.recap button {
+  width: 100%;
 }
 .turn-bar button {
   background: none;
   color: var(--ink);
-  text-decoration: underline;
+  font-size: clamp(12px, 1.9cqh, 15px);
+  font-weight: 650;
+  min-height: min(44px, var(--head));
   padding: 4px;
+  white-space: nowrap;
 }
 .match:has(.connection) .turn-bar {
   visibility: hidden;
@@ -652,7 +789,7 @@ body:has(.match) {
 }
 .rival-info {
   min-width: 0;
-  max-width: 21%;
+  max-width: 24%;
   text-align: center;
   flex: 1;
 }
@@ -986,10 +1123,7 @@ dialog p {
     padding: 10px;
     font-size: 13px;
   }
-  .roster .lobby-title {
-    padding: 12px;
-  }
-  .lobby-title button {
+  .lobby-title .start {
     padding: 11px;
     font-size: 14px;
   }
@@ -1091,7 +1225,6 @@ dialog p {
 }
 @media (hover: hover) {
   .inspect:hover,
-  .leave:hover,
   .action-bar .secondary:hover {
     color: var(--ink);
     text-decoration: underline;
@@ -1107,7 +1240,7 @@ dialog p {
   text-decoration: none;
   min-height: min(44px, var(--head));
 }
-.turn-bar .end-game:hover {
+.turn-bar button:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1126,8 +1259,96 @@ dialog p {
 }
 @media (max-width: 360px) {
   .turn-bar {
-    right: 32px;
+    right: 0;
     max-width: calc(100% - 107px);
     gap: 5px;
   }
+}
+
+@media (max-width: 395px) {
+  .turn-bar {
+    right: 0;
+    max-width: calc(100% - 98px);
+    gap: 3px;
+  }
+  .turn-bar button,
+  .turn-bar .end-game {
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .current-turn {
+    padding: 2px 4px;
+  }
+}
+@media (max-height: 675px) {
+  .rival {
+    padding-top: 4px;
+  }
+  .backs {
+    padding-top: 4px;
+  }
+  .backs i {
+    width: min(6vw, 4cqh);
+    margin-left: max(-4.4vw, -3cqh);
+  }
+  .rival-info strong {
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 600px) {
+  .rival-info .next-rival {
+    margin-top: 0;
+    padding-block: 0;
+  }
+  .rival-info .backs {
+    padding-block: 2px;
+  }
+  .rival-info .backs i {
+    width: min(6vw, 3.5cqh);
+    margin-left: max(-4vw, -2.5cqh);
+  }
+}
+@media (max-width: 360px) {
+  .home button {
+    padding-inline: 11px;
+  }
+  .lobby {
+    padding: 16px;
+  }
+  .lobby .lobby-title {
+    gap: 4px;
+  }
+  .players li {
+    gap: 6px;
+  }
+  .code-line {
+    gap: 4px;
+  }
+  .lobby-title .start {
+    padding-inline: 9px;
+  }
+}
+.lobby-title .code {
+  font-size: clamp(20px, 5.8vw, 30px);
+}
+@media (max-width: 375px) {
+  .shell:has(.lobby) {
+    padding-inline: 10px;
+  }
+  .lobby-title .code {
+    font-size: 19px;
+  }
+  .lobby-title .start {
+    font-size: 13px;
+  }
+}
+.lobby-title[data-long="true"] {
+  flex-wrap: wrap;
+}
+.lobby-title[data-long="true"] .code {
+  font-size: 20px;
+}
+.lobby-title[data-long="true"] .invite {
+  max-width: 100%;
 }

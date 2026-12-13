@@ -4,6 +4,7 @@ export class RequestProblem extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -17,7 +18,11 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   });
   const result = (await response.json()) as Reply<T>;
   if (!result.ok)
-    throw new RequestProblem(result.error.message, result.error.retryable);
+    throw new RequestProblem(
+      result.error.message,
+      result.error.retryable,
+      result.error.code,
+    );
   return result.value;
 }
 

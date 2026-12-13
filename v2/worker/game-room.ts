@@ -1,3 +1,4 @@
+import { depart } from "../application/leave";
 import {
   Agent,
   callable,
@@ -101,6 +102,13 @@ export class GameRoom extends Agent<SkiboV2Env, null> {
     });
   }
 
+  // Opening the home page must never reclaim a seat another tab just left.
+  resume(playerId: string): RoomView | null {
+    const room = this.read();
+    if (!room?.participants.some((p) => p.id === playerId)) return null;
+    return projectRoom(room, playerId);
+  }
+
   join(player: Identity): Reply<RoomView> {
     const room = this.read();
     if (!room)
@@ -145,15 +153,13 @@ export class GameRoom extends Agent<SkiboV2Env, null> {
     return { ok: true, value: projectRoom(next, player.id) };
   }
 
-  leave(playerId: string, revision: number) {
-    const room = this.read();
-    if (!room || !room.participants.some((p) => p.id === playerId))
-      return { ok: true, hostId: room?.creatorId || null };
-    if (room.phase !== "lobby" || room.revision !== revision)
+  leave(playerId: string, revision: number, gameId?: string) {
+    const before = this.read();
+    if (!before || !before.participants.some((p) => p.id === playerId))
+      return { ok: true, hostId: before?.creatorId || null };
+    if (before.gameId !== gameId || before.revision !== revision)
       return { ok: false, hostId: null };
-    room.participants = room.participants.filter((p) => p.id !== playerId);
-    room.creatorId = room.participants[0]?.id ?? "";
-    room.revision++;
+    const room = depart(before, playerId);
     this.save(room);
     this.sendViews(room);
     for (const connection of this.getConnections<ConnectionIdentity>()) {
@@ -207,6 +213,32 @@ export class GameRoom extends Agent<SkiboV2Env, null> {
     connection.send(
       JSON.stringify({ type: "room-view", view: projectRoom(room, playerId) }),
     );
+    this.sendPresence();
+  }
+
+  override onClose(connection: Connection) {
+    this.sendPresence(connection.id);
+  }
+
+  // Presence is per seat, independent of game state and its revision.
+  private sendPresence(closedId?: string) {
+    const sockets = Array.from(
+      this.getConnections<ConnectionIdentity>(),
+    ).filter(
+      (c) =>
+        c.id !== closedId &&
+        c.readyState === WebSocket.OPEN &&
+        c.state?.playerId,
+    );
+    const ids = [...new Set(sockets.map((c) => c.state!.playerId))];
+    const payload = JSON.stringify({ type: "presence", ids });
+    for (const socket of sockets) {
+      try {
+        socket.send(payload);
+      } catch {
+        /* Closing sockets will drop out on close. */
+      }
+    }
   }
 
   private caller(): string {
