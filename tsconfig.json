@@ -30,5 +30,5 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "exclude": ["teaching-site"]
+  "exclude": ["teaching-site", "v2"]
 }

@@ -21,7 +21,7 @@ export interface GameState {
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 6;
-const HAND_SIZE = 5;
+export const HAND_SIZE = 5;
 const PILES_PER_GAME = 4;
 const MAX_BUILD_PILE_SIZE = 11;
 

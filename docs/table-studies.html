@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Skibo table studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--foreground, inherit);
+      font: 14px var(--font-sans, system-ui);
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    nav {
+      display: flex;
+      gap: 4px;
+      justify-content: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    nav button {
+      font-weight: 600;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 30px;
+      border: 1px solid var(--border, #8885);
+    }
+    nav button[aria-pressed="true"] {
+      background: var(--foreground, #242624);
+      color: var(--background, white);
+    }
+    main {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      max-width: 1150px;
+      margin: auto;
+    }
+    article {
+      flex: 1;
+      min-width: 0;
+      max-width: 365px;
+      container-type: inline-size;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 9px;
+      text-align: center;
+    }
+    section {
+      position: relative;
+      overflow: hidden;
+      border-radius: 5cqw;
+      font:
+        600 3.5cqw Arial,
+        sans-serif;
+      padding: 5cqw;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 174cqw;
+      background: radial-gradient(ellipse at 50% 40%, #2b604d, #11342e);
+      color: #fff9e9;
+      --accent: #f2ca78;
+      --low: #d14126;
+      --mid: #2549a7;
+      --high: #116651;
+      --line: #fff3;
+      --paper: #fff9ea;
+      --shadow: #05191180;
+      box-shadow: inset 0 0 0 1px #8883;
+    }
+    header,
+    .row,
+    .line,
+    .info {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header {
+      padding-bottom: 3.5cqw;
+      border-bottom: 1px solid var(--line);
+      font-size: 4cqw;
+    }
+    header b {
+      font: italic bold 8cqw Georgia;
+      letter-spacing: -0.06em;
+    }
+    header span {
+      color: var(--accent);
+    }
+    header span:before {
+      content: "●";
+      margin-right: 1.5cqw;
+      font-size: 3cqw;
+    }
+    .line {
+      font-size: 2.85cqw;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      margin-bottom: 3cqw;
+      opacity: 0.83;
+    }
+    .op {
+      font-size: 4cqw;
+      display: grid;
+      gap: 2cqw;
+    }
+    .backs {
+      display: flex;
+      padding-left: 2cqw;
+    }
+    .backs i {
+      margin-left: -2cqw;
+      width: 6cqw;
+      height: 9cqw;
+      border: 1px solid #ffffffe0;
+      border-radius: 1cqw;
+      background: repeating-linear-gradient(
+        45deg,
+        #314563 0 2px,
+        #506888 2px 3px
+      );
+      transform: rotate(-9deg);
+    }
+    .card {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 1em;
+      height: 1.4em;
+      color: var(--ink);
+      background: var(--paper);
+      border-radius: 0.1em;
+      box-shadow:
+        0 0.035em #cfcabd,
+        0 0.09em 0.15em var(--shadow);
+      flex: none;
+    }
+    .card b {
+      font: 700 0.58em Georgia;
+      letter-spacing: -0.06em;
+      padding-right: 0.05em;
+    }
+    .card:before,
+    .card:after {
+      content: attr(data-n);
+      position: absolute;
+      top: 4%;
+      left: 8%;
+      font: bold 0.205em Arial;
+    }
+    .card:after {
+      transform: rotate(180deg);
+      top: auto;
+      left: auto;
+      right: 8%;
+      bottom: 4%;
+    }
+    .card em {
+      position: absolute;
+      inset: 7%;
+      border: 1px solid currentColor;
+      opacity: 0.25;
+      border-radius: 0.07em;
+    }
+    .card sup {
+      position: absolute;
+      right: -10%;
+      bottom: -9%;
+      background: #132722;
+      color: white;
+      font: 700 0.28em Arial;
+      border-radius: 20px;
+      padding: 0.17em 0.42em;
+      border: 1px solid var(--accent);
+      z-index: 2;
+    }
+    .stock {
+      box-shadow:
+        0 0.05em #ddd,
+        0 0.08em #34352f,
+        0 0.12em #e4dfd1,
+        0 0.2em 0.12em var(--shadow);
+    }
+    .foe {
+      font-size: 11cqw;
+    }
+    .build {
+      font-size: 19cqw;
+      padding: 4.5cqw 0;
+      border-block: 1px solid var(--line);
+    }
+    .hand {
+      font-size: 12.7cqw;
+    }
+    .hand .stock,
+    .foe .stock {
+      margin-right: 4cqw;
+    }
+    .hand .play {
+      transform: translateY(-1.7cqw);
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .wild {
+      background: #2e1e42;
+      color: #fdda83;
+    }
+    .wild b {
+      font-size: 0.69em;
+    }
+    .empty {
+      box-shadow: inset 0 1px 5px #0002;
+      background: #0001;
+      border: 1px solid var(--line);
+      color: inherit;
+      opacity: 0.58;
+    }
+    .empty:after,
+    .empty:before {
+      display: none;
+    }
+    .info {
+      font-size: 3.5cqw;
+      color: var(--accent);
+      justify-content: center;
+      gap: 3cqw;
+      height: 10cqw;
+    }
+    .info button {
+      font-size: 3.6cqw;
+      font-weight: bold;
+      color: #171918;
+      padding: 2.7cqw 4cqw;
+      background: var(--accent);
+      border-radius: 6cqw;
+    }
+    .disc {
+      font-size: 13cqw;
+      align-items: end;
+    }
+    .pile {
+      width: 20cqw;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+    }
+    .pile aside {
+      font: 700 3.4cqw/1.42 Arial;
+      width: 6cqw;
+      display: grid;
+      gap: 1px;
+      color: inherit;
+    }
+    .pile aside i {
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+    }
+    .pile .placed {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      transform: rotate(3deg);
+    }
+    .B {
+      background: #f3eee1;
+      color: #21211f;
+      --accent: #bd371e;
+      --line: #342d2836;
+      --paper: #fffdf7;
+      --shadow: #6c56462b;
+      --low: #da492a;
+      --mid: #264dcc;
+      --high: #087468;
+    }
+    .B header b {
+      font: 1000 8cqw Arial;
+      letter-spacing: -0.08em;
+    }
+    .B header span {
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-size: 3.2cqw;
+    }
+    .B .card b,
+    .C .card b {
+      font: 800 0.6em Arial;
+      letter-spacing: -0.08em;
+    }
+    .B .card:not(.empty, .wild) em {
+      inset: 0 0 auto;
+      height: 19%;
+      background: currentColor;
+      opacity: 1;
+      border-radius: 0.085em 0.085em 0 0;
+    }
+    .B .card:before {
+      color: white;
+      z-index: 1;
+    }
+    .B em:after {
+      content: attr(data-mark);
+      font-size: 0.17em;
+      color: white;
+      position: absolute;
+      right: 9%;
+      top: 10%;
+    }
+    .B .info button {
+      color: white;
+    }
+    .B .build {
+      border: 0;
+      background: #e2dccd;
+      border-radius: 3cqw;
+      margin: 0 -3cqw;
+      padding: 5cqw 3cqw;
+    }
+    .B .line {
+      font-family: monospace;
+      font-weight: bold;
+    }
+    .B .hand .play {
+      outline-color: #264dcc;
+    }
+    .C {
+      background: linear-gradient(160deg, #20223d, #111328 60%, #242044);
+      color: #eeeeff;
+      --accent: #c4fa6a;
+      --low: #ff8876;
+      --mid: #afa3ff;
+      --high: #5ce2cf;
+      --paper: #2e3152;
+      --line: #ffffff26;
+      --shadow: #07082088;
+    }
+    .C header b {
+      font: 900 italic 7cqw Arial;
+      letter-spacing: -0.06em;
+      text-transform: uppercase;
+    }
+    .C header span {
+      border: 1px solid #c4fa6a56;
+      border-radius: 30px;
+      padding: 2cqw 4cqw;
+    }
+    .C .card:not(.empty) {
+      background: var(--ink);
+      color: #171730;
+      box-shadow:
+        0 0.055em #08091d,
+        0 0.1em 0.21em #09092c90;
+      border-radius: 0.16em;
+    }
+    .C .wild {
+      --ink: #e7fe93 !important;
+    }
+    .C .card em {
+      border-radius: 50%;
+      inset: 12% 4%;
+      transform: rotate(30deg);
+      border: 1.5px solid;
+    }
+    .C .card:after {
+      content: attr(data-mark);
+    }
+    .C .build {
+      border: 0;
+    }
+    .C .disc {
+      background: #0d112499;
+      border-radius: 3cqw;
+      padding: 3.5cqw 1cqw;
+    }
+    .C .line {
+      text-transform: none;
+      letter-spacing: 0;
+      font-size: 3.7cqw;
+    }
+    .C .backs i {
+      background: #a399ff;
+    }
+    footer {
+      margin: 14px 0 0;
+    }
+    footer nav {
+      margin: 0;
+    }
+    article[hidden] {
+      display: none;
+    }
+    @media (max-width: 560px) {
+      main {
+        flex-direction: column;
+        align-items: center;
+      }
+      article {
+        width: min(100%, 352px);
+      }
+      nav button {
+        padding: 8px;
+        font-size: 12px;
+      }
+      h2 {
+        margin-top: 6px;
+      }
+    }
+  </style>
+  <nav id="themes" aria-label="Style"></nav>
+  <main></main>
+  <footer><nav id="states" aria-label="Table state"></nav></footer>
+  <script>
+    const names = ["A · Clubhouse", "B · Print shop", "C · After hours"];
+    let theme = innerWidth < 560 ? 1 : 0,
+      state = 0;
+    function card(n, cls = "", left = "") {
+      const ink = n < 5 ? "low" : n < 9 ? "mid" : "high",
+        mark = n < 5 ? "●" : n < 9 ? "■" : "◆";
+      return (
+        '<span class="card ' +
+        cls +
+        (n === "✦" ? " wild" : "") +
+        '" style="--ink:var(--' +
+        ink +
+        ')" data-mark="' +
+        mark +
+        '" data-n="' +
+        n +
+        '"><em data-mark="' +
+        mark +
+        '"></em><b>' +
+        n +
+        "</b>" +
+        (left ? "<sup>" + left + "</sup>" : "") +
+        "</span>"
+      );
+    }
+    function pile(n, buried = [], armed = false) {
+      return (
+        '<div class="pile">' +
+        (buried.length
+          ? "<aside>" +
+            buried.map((x) => "<i>" + x + "</i>").join("") +
+            "</aside>"
+          : "") +
+        card(n, armed ? "placed" : n === "+" ? "empty" : "") +
+        "</div>"
+      );
+    }
+    function table(i) {
+      return (
+        "<article " +
+        (theme && theme !== i + 1 ? "hidden" : "") +
+        "><h2>" +
+        names[i] +
+        '</h2><section class="' +
+        "ABC"[i] +
+        '"><header><b>Skibo</b><span>Your turn</span></header><div class="row foe"><div class="op">Yaeli<div class="backs">' +
+        "<i></i>".repeat(4) +
+        "</div></div>" +
+        card(7, "stock", 8) +
+        [4, 3, 9, 11].map((n) => card(n)).join("") +
+        '</div><div><div class="line">Build piles <span>1 — 12</span></div><div class="row build">' +
+        card(1) +
+        card(4) +
+        card(8) +
+        card(1, "empty") +
+        '</div></div><div class="info">' +
+        (state
+          ? 'Discard 6? &nbsp; <a>Cancel</a><button onclick="setState(0)">End turn</button>'
+          : "Play a card or discard to end your turn") +
+        '</div><div><div class="line"><span>Stock</span><span>Your hand</span><span></span></div><div class="row hand">' +
+        card(12, "stock", 7) +
+        card(2, "play") +
+        (state ? card("", "empty") : card(6)) +
+        card(10) +
+        card("✦", "play") +
+        card(3) +
+        '</div></div><div><div class="line">Your discards</div><div class="row disc">' +
+        pile(8, [7, 11, 4]) +
+        (state ? pile(6, [3], true) : pile(3)) +
+        pile(9, [2, 12]) +
+        pile("+") +
+        "</div></div></section></article>"
+      );
+    }
+    function buttons(labels, active, cb) {
+      return labels
+        .map(
+          (s, i) =>
+            '<button aria-pressed="' +
+            (i === active) +
+            '" onclick="' +
+            cb +
+            "(" +
+            i +
+            ')">' +
+            s +
+            "</button>",
+        )
+        .join("");
+    }
+    function render() {
+      document.querySelector("#themes").innerHTML = buttons(
+        ["All styles", "Clubhouse", "Print shop", "After hours"],
+        theme,
+        "setTheme",
+      );
+      document.querySelector("main").innerHTML = names
+        .map((_, i) => table(i))
+        .join("");
+      document.querySelector("#states").innerHTML = buttons(
+        ["Your turn", "Preview discard"],
+        state,
+        "setState",
+      );
+      document
+        .querySelectorAll("a")
+        .forEach((a) => (a.onclick = () => setState(0)));
+    }
+    function setTheme(n) {
+      theme = n;
+      render();
+    }
+    function setState(n) {
+      state = n;
+      render();
+    }
+    render();
+  </script>
+</html>

@@ -405,3 +405,41 @@ function drawCardsForHand(
     cardsDrawn,
   };
 }
+
+// The room closes the round if fewer than two seats would remain.
+export function removePlayer(
+  state: GameState,
+  name: string,
+  random = Math.random,
+): GameState {
+  const index = state.players.findIndex((p) => p.name === name);
+  if (index < 0 || state.isGameOver || state.players.length <= 2)
+    throw new Error("Cannot continue this game after departure");
+  const next = copyGameState(state);
+  const seat = next.players.splice(index, 1)[0]!;
+  next.deck = shuffleCards(
+    [
+      ...next.deck,
+      ...seat.stockPile,
+      ...seat.cardsInHand,
+      ...seat.discardPiles.flat(),
+    ],
+    random,
+  );
+  if (index < state.currentPlayerIndex) next.currentPlayerIndex--;
+  if (index === state.currentPlayerIndex) {
+    next.currentPlayerIndex = index % next.players.length;
+    const player = next.players[next.currentPlayerIndex]!;
+    const draw = drawCardsForHand(
+      next.deck,
+      next.completedBuildPiles,
+      player.cardsInHand,
+      random,
+    );
+    player.cardsInHand = draw.cardsInHand;
+    next.deck = draw.remainingDeck;
+    next.completedBuildPiles = draw.completedBuildPiles;
+  }
+  assertValidGameState(next);
+  return next;
+}

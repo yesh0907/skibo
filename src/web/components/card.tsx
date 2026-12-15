@@ -11,7 +11,7 @@ interface CardFaceProps {
   className?: string;
 }
 
-function CardContents({
+export function CardContents({
   value,
   assignedValue,
   count,
@@ -38,6 +38,7 @@ export function CardFace({
   return (
     <span
       aria-hidden="true"
+      data-value={value}
       className={cn("card", value === 0 && "wild", className)}
     >
       <CardContents
@@ -90,6 +91,7 @@ export function DraggableCard({
         className,
       )}
       data-source-key={key}
+      data-value={value}
       disabled={disabled}
       onClick={() => onSelect(source)}
       ref={setNodeRef}
