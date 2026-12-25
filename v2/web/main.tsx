@@ -63,6 +63,7 @@ async function copyCreatedLink(created: Promise<{ inviteLink: string }>) {
 function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
+  const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -113,15 +114,26 @@ function App() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function createIdentity(event: React.SubmitEvent<HTMLFormElement>) {
+  function cancelEdit() {
+    setEditingName(false);
+    setError("");
+  }
+
+  async function saveName(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const profile = await request<Identity>("/api/identity", {
-        displayName: name,
-      });
-      if (entry) await openTable(entry);
+      const profile = await request<Identity>(
+        editingName ? "/api/identity/name" : "/api/identity",
+        {
+          displayName: name,
+        },
+      );
+      if (editingName) {
+        setIdentity(profile);
+        setEditingName(false);
+      } else if (entry) await openTable(entry);
       else setIdentity(profile);
     } catch (cause) {
       setError(errorText(cause));
@@ -207,7 +219,7 @@ function App() {
         <section>
           <h2>{entry ? "Join your friends" : "Take a seat"}</h2>
           <p>Pick a name for the table. We’ll remember it on this device.</p>
-          <form onSubmit={createIdentity}>
+          <form onSubmit={saveName}>
             <label htmlFor="display-name">Display name</label>
             <input
               id="display-name"
@@ -223,9 +235,68 @@ function App() {
       ) : (
         <section className="home">
           <div className="home-heading">
-            <h2>Hi, {identity.displayName}</h2>
+            {editingName ? (
+              <form
+                className="name-editor"
+                onSubmit={saveName}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && !busy) cancelEdit();
+                }}
+              >
+                <input
+                  aria-label="Display name"
+                  autoFocus
+                  onFocus={(event) => event.target.select()}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={32}
+                  required
+                  autoComplete="nickname"
+                  disabled={busy}
+                />
+                <button
+                  aria-label="Save name"
+                  title="Save name"
+                  disabled={busy || !name.trim()}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m5 12 4 4L19 6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cancel"
+                  title="Cancel"
+                  disabled={busy}
+                  onClick={cancelEdit}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </form>
+            ) : (
+              <h2 aria-label={`Hi, ${identity.displayName}`}>
+                <button
+                  className="edit-name"
+                  aria-label="Edit name"
+                  title="Edit name"
+                  disabled={busy}
+                  onClick={() => {
+                    setName(identity.displayName);
+                    setEditingName(true);
+                    setError("");
+                  }}
+                >
+                  <span>Hi, {identity.displayName}</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+                  </svg>
+                </button>
+              </h2>
+            )}
             {!seat && (
-              <button disabled={busy} onClick={createRoom}>
+              <button disabled={busy || editingName} onClick={createRoom}>
                 Create room
               </button>
             )}
@@ -258,7 +329,9 @@ function App() {
                   }}
                   required
                 />
-                <button disabled={busy || !code.trim()}>Join</button>
+                <button disabled={busy || editingName || !code.trim()}>
+                  Join
+                </button>
               </form>
             </>
           )}

@@ -561,3 +561,33 @@ test("blocked clipboard offers manual copy and leaving releases every tab", asyn
   await extra.reload();
   await expect(extra.locator(".home")).toBeVisible();
 });
+
+test("edit name preserves the browser player across reloads", async ({
+  page,
+}) => {
+  await identify(page, "Ada");
+  const me = async () =>
+    (await (await page.request.get("/api/me")).json()).value;
+  const player = await me();
+  const edit = page.getByRole("button", { name: "Edit name" });
+  const input = page.getByLabel("Display name", { exact: true });
+  const save = page.getByRole("button", { name: "Save name" });
+  await edit.click();
+  await expect(input).toHaveValue("Ada");
+  await input.fill("   ");
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await edit.click();
+  await expect(input).toHaveValue("Ada");
+  await expect(page.getByRole("button", { name: "Create room" })).toBeVisible();
+  await input.fill("Discard");
+  await input.press("Escape");
+  await edit.click();
+  await expect(input).toHaveValue("Ada");
+  await input.fill(" Grace ");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Hi, Grace" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Hi, Grace" })).toBeVisible();
+  expect(await me()).toEqual({ ...player, displayName: "Grace" });
+});

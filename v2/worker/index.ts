@@ -8,6 +8,7 @@ import { getIdentity, hashCredential, identityCookie } from "./identity";
 export { GameRoom } from "./game-room";
 
 const DisplayName = z.string().trim().min(1).max(32);
+const Profile = z.object({ displayName: DisplayName });
 const Create = z.object({ attemptId: z.uuid() });
 const RoomId = z.uuid();
 function inviteCode() {
@@ -118,9 +119,7 @@ export default {
         return success(identity);
       if (url.pathname === "/api/identity" && request.method === "POST") {
         if (identity) return success(identity);
-        const input = z
-          .object({ displayName: DisplayName })
-          .parse(await request.json());
+        const input = Profile.parse(await request.json());
         const credential = crypto.randomUUID();
         const player = {
           id: crypto.randomUUID(),
@@ -149,6 +148,15 @@ export default {
           401,
         );
 
+      if (url.pathname === "/api/identity/name" && request.method === "POST") {
+        const { displayName } = Profile.parse(await request.json());
+        await storageOperation(() =>
+          env.DB.prepare("UPDATE players SET display_name = ? WHERE id = ?")
+            .bind(displayName, identity.id)
+            .run(),
+        );
+        return success({ ...identity, displayName });
+      }
       if (url.pathname === "/api/rooms" && request.method === "GET") {
         const current = await seat(env.DB, identity.id);
         return success(

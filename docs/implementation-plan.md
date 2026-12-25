@@ -3,6 +3,7 @@
 ## Status
 
 - Current phase — Skibo v2 multiplayer playtesting
+- [x] Browser profiles can edit their display name inline from the home greeting for future tables while retaining their identity and invite handle.
 - Current deployment — [skibov2](https://skibov2.yeshc.workers.dev) from `t3/rebuild-game-specs`, using `v2/wrangler.jsonc`.
 - The Phase 0–5 sections below record v1 history.
 

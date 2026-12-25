@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changing a player’s name</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+<main>
+<h1>Changing a player’s name</h1>
+<p>When Ada becomes Grace, which fields should stay the same?</p>
+<p>The browser cookie still identifies the same player. The <a href="../v2/worker/index.ts">Worker</a> uses that player’s ID to update only <code>display_name</code>. The existing invite handle stays valid. Creating another identity would separate the player from their seat.</p>
+<p>A room keeps its own participant names. Editing the profile affects future tables. A live rename would also require the room to update its state and notify connected players.</p>
+<p>The <a href="../v2/tests/lobby.pw.ts">browser test</a> reloads after saving and compares the player ID. Why check both? Reloading catches a temporary UI change, while comparing IDs catches accidental player replacement.</p>
+<p>The greeting opens an inline draft. Escape or Cancel discards the draft. Only a successful save replaces the displayed identity, so a failed request leaves the player’s input available for retry.</p>
+</main>
+</html>

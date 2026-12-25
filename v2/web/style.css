@@ -305,6 +305,65 @@ dialog h2 {
   font-size: 14px;
   flex: none;
 }
+.home-heading h2 {
+  min-width: 0;
+}
+.home button.edit-name {
+  max-width: 100%;
+  min-height: 42px;
+  padding: 0;
+  gap: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.home-heading svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.home .edit-name svg {
+  width: 15px;
+  color: var(--sub);
+}
+.home .edit-name:hover,
+.home .edit-name:hover svg {
+  color: var(--cobalt);
+}
+.shell > .home form.name-editor {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+  align-items: center;
+  border-bottom: 2px solid var(--cobalt);
+}
+.name-editor input {
+  padding: 6px 0;
+  font-size: 18px;
+  font-weight: 700;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.shell > .home form.name-editor button {
+  margin: 0;
+  padding: 0;
+  width: 34px;
+  height: 40px;
+  background: transparent;
+  color: var(--cobalt);
+}
+.shell > .home form.name-editor button[type="button"] {
+  color: var(--sub);
+}
 .home .join-code {
   padding-top: 18px;
   border-top: 1px solid var(--rule);
