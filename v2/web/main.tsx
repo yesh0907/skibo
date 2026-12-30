@@ -9,8 +9,10 @@ import { useAgent } from "agents/react";
 import {
   STOCK_SIZES,
   type Identity,
+  type Departure,
   type Reply,
   type RoomView,
+  type SeatConflict,
   type StockSizeRequest,
 } from "../shared/room";
 import { RequestProblem, request, retryRequest } from "./api";
@@ -34,11 +36,20 @@ const entry = location.pathname
     /^\/(?:rooms\/)?(@[a-z0-9_-]{1,38}|[a-z0-9]{7}|[a-f0-9-]{36})\/?$/i,
   )?.[1];
 
-function join(key: string) {
+function join(key: string, leave?: Departure) {
   return retryRequest(() =>
-    request<JoinedRoom>("/api/rooms/" + key + "/join", {}),
+    request<JoinedRoom>("/api/rooms/" + key + "/join", { leave }),
   );
 }
+
+const departure = ({ roomId, revision, gameId }: SeatConflict["current"]) => ({
+  roomId,
+  revision,
+  gameId,
+});
+const hostName = (table: SeatConflict["target"]) =>
+  table.participants.find((p) => p.id === table.creatorId)?.displayName ??
+  table.invite.replace(/^@/, "");
 
 // Start the clipboard operation during the click, even on browsers that
 // require transient user activation. The link resolves after room creation.
@@ -60,6 +71,101 @@ async function copyCreatedLink(created: Promise<{ inviteLink: string }>) {
   }
 }
 
+function Seats({ table }: { table: SeatConflict["target"] }) {
+  return (
+    <span className="seats">
+      {table.participants.map((p, i) => (
+        <i key={p.id} className="avatar" data-seat={i} title={p.displayName}>
+          {p.displayName[0]}
+        </i>
+      ))}
+    </span>
+  );
+}
+
+// Asked only when leaving costs something: someone else is at the current table.
+function SwitchPrompt({
+  conflict,
+  busy,
+  error,
+  onSwitch,
+  onStay,
+}: {
+  conflict: SeatConflict;
+  busy: boolean;
+  error: string;
+  onSwitch: () => void;
+  onStay: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, []);
+  const { current, target, viewerId } = conflict;
+  const others = current.participants.filter((p) => p.id !== viewerId);
+  const names = others.map((p) => p.displayName);
+  const listed =
+    names.length > 1
+      ? names.slice(0, -1).join(", ") + " and " + names.at(-1)
+      : names[0];
+  const playing = current.phase === "playing";
+  const yours = current.creatorId === viewerId;
+  // Say something only when leaving costs someone something.
+  const consequence = playing
+    ? others.length === 1
+      ? `Your game with ${listed} will end. No one wins.`
+      : "You’ll give up your hand and the others keep playing."
+    : yours && others.length
+      ? others.length === 1
+        ? `${listed} is waiting and takes over as host.`
+        : `${listed} are waiting. ${names[0]} takes over as host.`
+      : "";
+  return (
+    <dialog
+      ref={dialog}
+      className="end-dialog switch-dialog"
+      aria-labelledby="switch-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onStay();
+      }}
+    >
+      <h2 id="switch-title">Join {hostName(target)}’s table instead?</h2>
+      <dl className="tables">
+        <div>
+          <dt>Invited to</dt>
+          <dd>
+            {hostName(target)}’s table
+            <Seats table={target} />
+          </dd>
+        </div>
+        <div>
+          <dt>You’re at</dt>
+          <dd>
+            {yours ? "Your" : hostName(current) + "’s"} table
+            {playing && <small>Playing now</small>}
+            <Seats table={current} />
+          </dd>
+        </div>
+      </dl>
+      {consequence && <p className="consequence">{consequence}</p>}
+      {error && <p role="alert">{error}</p>}
+      <div className="choices">
+        <button className="secondary" disabled={busy} onClick={onStay}>
+          Stay
+        </button>
+        <button
+          className={playing ? "destructive" : undefined}
+          disabled={busy}
+          onClick={onSwitch}
+        >
+          {playing ? "Switch anyway" : "Switch tables"}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,8 +178,18 @@ function App() {
   const [room, setRoom] = useState<JoinedRoom>();
   const [copied, setCopied] = useState<Promise<boolean>>();
 
-  function enter(result: JoinedRoom) {
+  const [conflict, setConflict] = useState<SeatConflict & { key: string }>();
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  function enter(result: JoinedRoom, message = "") {
     history.replaceState(null, "", invitePath(result.invite));
+    setConflict(undefined);
+    setNotice(message);
     setRoom(result);
   }
 
@@ -85,9 +201,29 @@ function App() {
         setIdentity(null);
         return;
       }
+      const details =
+        cause instanceof RequestProblem && cause.code === "AlreadySeated"
+          ? cause.details
+          : undefined;
+      if (details) {
+        const { current, target } = details;
+        // Nothing is lost by closing your own lobby when nobody else is in it.
+        setError("");
+        if (current.phase === "lobby" && current.participants.length === 1)
+          try {
+            return enter(
+              await join(key, departure(current)),
+              `Left your empty table for ${hostName(target)}’s.`,
+            );
+          } catch (failure) {
+            setError(errorText(failure));
+          }
+        setConflict({ ...details, key });
+        return;
+      }
       if (cause instanceof RequestProblem && cause.code === "RoomNotFound")
         setError(
-          "No open table with that code. Check the spelling or create a room.",
+          "Couldn’t find that table. Check the link or code.",
         );
       else setError(errorText(cause));
       if (
@@ -99,6 +235,47 @@ function App() {
         setSeat(current.room?.invite);
       }
       history.replaceState(null, "", "/");
+    }
+  }
+
+  async function switchTables() {
+    if (!conflict) return;
+    setBusy(true);
+    setError("");
+    try {
+      enter(
+        await join(conflict.key, departure(conflict.current)),
+        conflict.current.creatorId === conflict.viewerId
+          ? "You left your old table."
+          : `You left ${hostName(conflict.current)}’s table.`,
+      );
+    } catch (cause) {
+      // The old table moved on, or another tab switched: ask again with fresh facts.
+      if (
+        cause instanceof RequestProblem &&
+        (cause.code === "SeatChanged" || cause.code === "AlreadySeated")
+      )
+        await openTable(conflict.key);
+      else setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stay() {
+    setBusy(true);
+    try {
+      const current = await home();
+      setIdentity(current.identity);
+      if (current.room) enter(current.room);
+      else {
+        setConflict(undefined);
+        history.replaceState(null, "", "/");
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -198,6 +375,11 @@ function App() {
     return (
       <div className="shell">
         <ConnectedRoom initialView={room} copied={copied} />
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
       </div>
     );
 
@@ -213,7 +395,7 @@ function App() {
         </div>
         <h1>Skibo</h1>
       </header>
-      {loading ? (
+      {conflict ? null : loading ? (
         <p>{entry ? "Opening table…" : "Getting ready…"}</p>
       ) : !identity ? (
         <section>
@@ -304,11 +486,10 @@ function App() {
           {seat ? (
             <>
               <p>
-                You’re seated at <strong>{seat.replace(/^@/, "")}</strong>. This
-                browser can play at one table at a time.
+                You’re still at <strong>{seat.replace(/^@/, "")}</strong>.
               </p>
               <a className="resume" href={invitePath(seat)}>
-                Open current table
+                Back to your table
               </a>
             </>
           ) : (
@@ -338,7 +519,16 @@ function App() {
           {error && <p role="alert">{error}</p>}
         </section>
       )}
-      {!identity && error && <p role="alert">{error}</p>}
+      {!identity && !conflict && error && <p role="alert">{error}</p>}
+      {conflict && (
+        <SwitchPrompt
+          conflict={conflict}
+          busy={busy}
+          error={error}
+          onSwitch={switchTables}
+          onStay={stay}
+        />
+      )}
     </div>
   );
 }

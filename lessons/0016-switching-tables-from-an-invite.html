@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switching tables from an invite</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+<main>
+<h1>Switching tables from an invite</h1>
+<p>A browser may hold one seat. What should happen when a seated player opens a friend’s invite?</p>
+<p>Before this change, the <a href="../v2/worker/index.ts">Worker</a> rejected the join with <code>AlreadySeated</code> and the app discarded the link. That rule protected the seat, but it also made an invite look broken.</p>
+<p>Now the join request accepts an optional <code>leave</code> object: <code>{roomId, revision, gameId}</code>. The order of operations makes the switch safe. First, the target room’s <code>preview</code> applies the same <code>admission</code> rule as <code>join</code>, so a full or started table is rejected before anything changes. Next, the old seat is left using the revision the player saw. Only then is the new membership written.</p>
+<p>Why send the revision? The confirmation describes a specific state, such as “Jordan’s game ends.” If a turn or a new player changed that table, the Worker returns <code>SeatChanged</code>. The client fetches fresh facts and asks again instead of acting on stale text.</p>
+<p>If the target closes between the preview and the join, the Worker releases the new reservation and tries to rejoin the old lobby. A game seat that was already left cannot be restored, because its cards have gone back into the deck.</p>
+<p>The client decides when to ask. A lobby with one participant can only be the viewer’s own empty table, so the switch happens silently and shows a toast. Every other case opens the dialog, which names who is affected. The <a href="../v2/tests/lobby.pw.ts">browser tests</a> cover the silent switch, staying, switching, a rejected target that keeps the old seat, and leaving mid-game.</p>
+</main>
+</html>

@@ -11,6 +11,7 @@ import { gameAction } from "../application/game-action";
 import { Effect } from "effect";
 import { RoomRepository, setStockSize } from "../application/set-stock-size";
 import {
+  admission,
   projectRoom,
   isExpired,
   type Identity,
@@ -19,6 +20,7 @@ import {
   type RoomSnapshot,
   type RoomView,
   type StockSizeRequest,
+  type TableSummary,
 } from "../shared/room";
 
 type ConnectionIdentity = { playerId: string };
@@ -109,44 +111,35 @@ export class GameRoom extends Agent<SkiboV2Env, null> {
     return projectRoom(room, playerId);
   }
 
+  // Check a seat is available before the Worker releases the player's current one.
+  preview(playerId: string): Reply<Omit<TableSummary, "invite">> {
+    const room = this.read();
+    const problem = admission(room, playerId);
+    if (problem) return { ok: false, error: problem };
+    return {
+      ok: true,
+      value: {
+        roomId: room!.roomId,
+        creatorId: room!.creatorId,
+        phase: room!.phase,
+        participants: room!.participants.map((item) => ({ ...item })),
+      },
+    };
+  }
+
   join(player: Identity): Reply<RoomView> {
     const room = this.read();
-    if (!room)
-      return {
-        ok: false,
-        error: {
-          code: "RoomNotFound",
-          message: messages.RoomNotFound!,
-          retryable: false,
-        },
-      };
-    if (room.participants.some((item) => item.id === player.id)) {
-      this.save(room);
-      return { ok: true, value: projectRoom(room, player.id) };
+    const problem = admission(room, player.id);
+    if (problem) return { ok: false, error: problem };
+    if (room!.participants.some((item) => item.id === player.id)) {
+      this.save(room!);
+      return { ok: true, value: projectRoom(room!, player.id) };
     }
-    if (room.phase !== "lobby")
-      return {
-        ok: false,
-        error: {
-          code: "GameAlreadyStarted",
-          message: "Game already in progress.",
-          retryable: false,
-        },
-      };
-    if (room.participants.length >= 6)
-      return {
-        ok: false,
-        error: {
-          code: "RoomFull",
-          message: "This room is full.",
-          retryable: false,
-        },
-      };
     const next = {
-      ...room,
-      creatorId: room.creatorId || player.id,
-      participants: [...room.participants, player],
-      revision: room.revision + 1,
+      ...room!,
+      creatorId: room!.creatorId || player.id,
+      participants: [...room!.participants, player],
+      revision: room!.revision + 1,
     };
     this.save(next);
     this.sendViews(next);

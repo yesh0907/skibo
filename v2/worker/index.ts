@@ -3,7 +3,13 @@ import { handleFor, seat, release } from "./directory";
 import { getAgentByName, routeAgentRequest } from "agents";
 import { Effect, Schedule } from "effect";
 import { z } from "zod";
-import type { Reply, RoomView } from "../shared/room";
+import type {
+  Departure,
+  Identity,
+  Reply,
+  RoomView,
+  SeatConflict,
+} from "../shared/room";
 import { getIdentity, hashCredential, identityCookie } from "./identity";
 export { GameRoom } from "./game-room";
 
@@ -23,9 +29,10 @@ const failure = (
   message: string,
   status: number,
   retryable = false,
+  details?: SeatConflict,
 ) =>
   Response.json(
-    { ok: false, error: { code, message, retryable } },
+    { ok: false, error: { code, message, retryable, details } },
     { status, headers: { "Cache-Control": "no-store" } },
   );
 const success = (value: unknown, headers?: HeadersInit) =>
@@ -48,6 +55,153 @@ async function storageOperation<T>(operation: () => Promise<T>): Promise<T> {
       }),
     ),
   );
+}
+
+const SwitchRequest = z.object({
+  leave: z
+    .object({
+      roomId: RoomId,
+      revision: z.int().nonnegative(),
+      gameId: z.uuid().optional(),
+    })
+    .optional(),
+});
+
+async function leaveRoom(
+  env: SkiboV2Env,
+  identity: Identity,
+  { roomId, revision, gameId }: Departure,
+) {
+  const room = await getAgentByName(env.GameRoom, roomId);
+  const departure = await room.leave(identity.id, revision, gameId);
+  if (!departure.ok) return false;
+  await env.DB.batch([
+    release(env.DB, identity.id, roomId),
+    env.DB.prepare(
+      "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id=?",
+    ).bind(departure.hostId, roomId, identity.id),
+  ]);
+  return true;
+}
+
+// Join a table by key. A player seated elsewhere must name that seat in `leave`;
+// the target is checked before the seat is released, so a failed switch keeps them.
+async function joinRoom(
+  env: SkiboV2Env,
+  identity: Identity,
+  key: string,
+  leave?: Departure,
+): Promise<Response> {
+  const record = await env.DB.prepare(
+    `SELECT c.room_id, c.host_id, p.handle,
+    EXISTS(SELECT 1 FROM memberships m WHERE m.player_id=? AND m.room_id=c.room_id) AS seated
+    FROM creation_attempts c
+    LEFT JOIN players p ON p.id=c.host_id
+    WHERE (c.room_id=? OR c.invite=? OR ('@'||p.handle)=?) AND c.completed=1`,
+  )
+    .bind(identity.id, key, key.toUpperCase(), key.toLowerCase())
+    .first<{
+      room_id: string;
+      host_id: string | null;
+      handle: string | null;
+      seated: number;
+    }>();
+  if (!record)
+    return failure("RoomNotFound", "No open room for that name or code.", 404);
+  const roomId = record.room_id;
+  const target = await getAgentByName(env.GameRoom, roomId);
+  let departed: SeatConflict["current"] | undefined;
+  if (!record.seated) {
+    const current = await seat(env.DB, identity.id);
+    if (current && current.roomId !== roomId) {
+      if (!current.completed)
+        return failure(
+          "AlreadySeated",
+          "Leave your current table before joining another.",
+          409,
+        );
+      const open = await target.preview(identity.id);
+      if (!open.ok) return Response.json(open, { status: 409 });
+      const view = await (
+        await getAgentByName(env.GameRoom, current.roomId)
+      ).resume(identity.id);
+      // The room is authoritative: a seat it no longer holds is a stale D1 row.
+      if (!view) await release(env.DB, identity.id, current.roomId).run();
+      else {
+        const summary = {
+          roomId: view.roomId,
+          invite: current.invite,
+          creatorId: view.creatorId,
+          phase: view.phase,
+          participants: view.participants,
+          revision: view.revision,
+          gameId: view.board?.gameId,
+        };
+        if (leave?.roomId !== current.roomId)
+          return failure(
+            "AlreadySeated",
+            "Leave your current table before joining another.",
+            409,
+            false,
+            {
+              viewerId: identity.id,
+              current: summary,
+              target: {
+                ...open.value,
+                invite: record.handle ? "@" + record.handle : key,
+              },
+            },
+          );
+        if (!(await leaveRoom(env, identity, leave)))
+          return failure(
+            "SeatChanged",
+            "Your table just changed. Take a look and try again.",
+            409,
+          );
+        departed = summary;
+      }
+    }
+  }
+  if (!record.seated) {
+    const reservation = await env.DB.prepare(
+      "INSERT OR IGNORE INTO memberships(player_id,room_id) VALUES (?,?)",
+    )
+      .bind(identity.id, roomId)
+      .run();
+    if (
+      !reservation.meta.changes &&
+      (await seat(env.DB, identity.id))?.roomId !== roomId
+    )
+      return failure(
+        "AlreadySeated",
+        "Leave your current table before joining another.",
+        409,
+      );
+  }
+  const joined = await storageOperation<Reply<RoomView>>(() =>
+    target.join(identity),
+  );
+  if (!joined.ok) {
+    await release(env.DB, identity.id, roomId).run();
+    // The table filled or started after the preview: take back a lobby seat.
+    if (departed?.phase === "lobby")
+      await joinRoom(env, identity, departed.roomId).catch(() => undefined);
+    return Response.json(joined, { status: 409 });
+  }
+  const host = joined.value.participants[0]!;
+  const handle =
+    record.host_id === host.id && record.handle
+      ? record.handle
+      : await handleFor(env.DB, host);
+  if (!record.seated && host.id !== identity.id)
+    await handleFor(env.DB, identity);
+  if (record.host_id !== host.id)
+    await env.DB.prepare(
+      "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id IS NOT ?",
+    )
+      .bind(host.id, roomId, host.id)
+      .run();
+  return success({ ...joined.value, invite: "@" + handle });
 }
 
 export default {
@@ -223,20 +377,12 @@ export default {
             gameId: z.uuid().optional(),
           })
           .parse(await request.json());
-        const room = await getAgentByName(env.GameRoom, id);
-        const departure = await room.leave(identity.id, revision, gameId);
-        if (!departure.ok)
+        if (!(await leaveRoom(env, identity, { roomId: id, revision, gameId })))
           return failure(
             "CannotLeave",
             "The table changed. Please try leaving again.",
             409,
           );
-        await env.DB.batch([
-          release(env.DB, identity.id, id),
-          env.DB.prepare(
-            "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id=?",
-          ).bind(departure.hostId, id, identity.id),
-        ]);
         return success(true);
       }
       const join = url.pathname.match(/^\/api\/rooms\/([^/]+)\/join$/);
@@ -247,65 +393,8 @@ export default {
             z.string().regex(/^(?:@[a-z0-9_-]{1,38}|[a-z0-9]{7})$/i),
           ])
           .parse(join[1]);
-        const record = await env.DB.prepare(
-          `SELECT c.room_id, c.host_id, p.handle,
-          EXISTS(SELECT 1 FROM memberships m WHERE m.player_id=? AND m.room_id=c.room_id) AS seated
-          FROM creation_attempts c
-          LEFT JOIN players p ON p.id=c.host_id
-          WHERE (c.room_id=? OR c.invite=? OR ('@'||p.handle)=?) AND c.completed=1`,
-        )
-          .bind(identity.id, key, key.toUpperCase(), key.toLowerCase())
-          .first<{
-            room_id: string;
-            host_id: string | null;
-            handle: string | null;
-            seated: number;
-          }>();
-        if (!record)
-          return failure(
-            "RoomNotFound",
-            "No open room for that name or code.",
-            404,
-          );
-        const roomId = record.room_id;
-        if (!record.seated) {
-          const reservation = await env.DB.prepare(
-            "INSERT OR IGNORE INTO memberships(player_id,room_id) VALUES (?,?)",
-          )
-            .bind(identity.id, roomId)
-            .run();
-          if (
-            !reservation.meta.changes &&
-            (await seat(env.DB, identity.id))?.roomId !== roomId
-          )
-            return failure(
-              "AlreadySeated",
-              "Leave your current table before joining another.",
-              409,
-            );
-        }
-        const joined = await storageOperation<Reply<RoomView>>(async () => {
-          const room = await getAgentByName(env.GameRoom, roomId);
-          return await room.join(identity);
-        });
-        if (!joined.ok) {
-          await release(env.DB, identity.id, roomId).run();
-          return Response.json(joined, { status: 409 });
-        }
-        const host = joined.value.participants[0]!;
-        const handle =
-          record.host_id === host.id && record.handle
-            ? record.handle
-            : await handleFor(env.DB, host);
-        if (!record.seated && host.id !== identity.id)
-          await handleFor(env.DB, identity);
-        if (record.host_id !== host.id)
-          await env.DB.prepare(
-            "UPDATE creation_attempts SET host_id=? WHERE room_id=? AND host_id IS NOT ?",
-          )
-            .bind(host.id, roomId, host.id)
-            .run();
-        return success({ ...joined.value, invite: "@" + handle });
+        const { leave } = SwitchRequest.parse(await request.json());
+        return await joinRoom(env, identity, key, leave);
       }
       const agent = url.pathname.match(/^\/agents\/game-room\/([^/]+)$/);
       if (isAgent) {

@@ -1,10 +1,11 @@
-import type { Reply } from "../shared/room";
+import type { Reply, SeatConflict } from "../shared/room";
 
 export class RequestProblem extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
     readonly code?: string,
+    readonly details?: SeatConflict,
   ) {
     super(message);
   }
@@ -22,6 +23,7 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
       result.error.message,
       result.error.retryable,
       result.error.code,
+      result.error.details,
     );
   return result.value;
 }

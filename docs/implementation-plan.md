@@ -4,7 +4,7 @@
 
 - Current phase — Skibo v2 multiplayer playtesting
 - [x] Browser profiles can edit their display name inline from the home greeting for future tables while retaining their identity and invite handle.
-- Current deployment — [skibov2](https://skibov2.yeshc.workers.dev) from `t3/rebuild-game-specs`, using `v2/wrangler.jsonc`.
+- Current deployment — [skibov2](https://skibov2.yeshc.workers.dev) from `t3/switch-tables-from-invite`, using `v2/wrangler.jsonc`.
 - The Phase 0–5 sections below record v1 history.
 
 ## Joining and returning to a table
@@ -12,6 +12,7 @@
 - [x] Resume an existing seat directly from home without writing membership. Keep failed joins inline and support a room code or pasted invite.
 - [x] Show the host handle as the room code. Confirm clipboard success, provide manual copying when blocked, and keep the rules in the lobby.
 - [x] Report per-player socket presence across tabs without changing the room revision or removing disconnected players.
+- [x] Opening an invite while seated elsewhere switches tables. An empty lobby of your own closes silently. Otherwise a dialog names who is affected, including mid-game forfeits. The target is checked before the old seat is released, and a stale old table asks again.
 
 ## Turn handoff and recovery
 

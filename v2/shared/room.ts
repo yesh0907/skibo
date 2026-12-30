@@ -79,7 +79,50 @@ export type Problem = {
   code: string;
   message: string;
   retryable: boolean;
+  details?: SeatConflict;
 };
+
+// Public facts about a table, enough to decide whether to switch to it.
+export type TableSummary = {
+  roomId: string;
+  invite: string;
+  creatorId: string;
+  phase: RoomSnapshot["phase"];
+  participants: Identity[];
+};
+export type SeatConflict = {
+  viewerId: string;
+  current: TableSummary & { revision: number; gameId?: string };
+  target: TableSummary;
+};
+export type Departure = { roomId: string; revision: number; gameId?: string };
+
+// Whether a player may take a new seat. Seated players may always return.
+export function admission(
+  room: RoomSnapshot | null,
+  playerId: string,
+): Problem | null {
+  if (!room)
+    return {
+      code: "RoomNotFound",
+      message: "This room does not exist.",
+      retryable: false,
+    };
+  if (room.participants.some((item) => item.id === playerId)) return null;
+  if (room.phase !== "lobby")
+    return {
+      code: "GameAlreadyStarted",
+      message: "That game has already started.",
+      retryable: false,
+    };
+  if (room.participants.length >= 6)
+    return {
+      code: "RoomFull",
+      message: "That table is full.",
+      retryable: false,
+    };
+  return null;
+}
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: Problem };
 
 export function projectRoom(room: RoomSnapshot, playerId: string): RoomView {

@@ -414,16 +414,79 @@ test("one seat survives concurrent creates and blocks other tables until departu
   await other.getByText("Create room", { exact: true }).click();
   await expect(other.locator(".lobby")).toBeVisible();
   expect(other.url()).not.toBe(links[0]);
-  await page.goto(other.url());
-  await expect(page.getByText(/Leave your current table/)).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Create room", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(links[0]!);
-  await page.getByText("Leave room").click();
-  await expect(page.getByText("Create room", { exact: true })).toBeVisible();
+  // Nobody else is at this table, so an invite closes it without asking.
   await page.goto(other.url());
+  await expect(page.locator(".notice")).toContainText(
+    "Left your empty table for",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".players li")).toHaveCount(2);
+  await expect(other.locator(".players li")).toHaveCount(2);
   await other.close();
+});
+
+test("an invite while seated with others asks first, and a closed table keeps your seat", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const tag = crypto.randomUUID().slice(0, 6);
+  const [alice, bob, carol] = await Promise.all(
+    [0, 1, 2].map(async () => (await browser.newContext()).newPage()),
+  );
+  await identify(alice!, "Alice " + tag);
+  await alice!.getByText("Create room", { exact: true }).click();
+  await expect(alice!.locator(".lobby")).toBeVisible();
+  await identify(carol!, "Carol " + tag);
+  await carol!.getByText("Create room", { exact: true }).click();
+  await expect(carol!.locator(".lobby")).toBeVisible();
+  const aliceLink = alice!.url();
+  const carolLink = carol!.url();
+  await identify(bob!, "Bob " + tag, aliceLink);
+  await expect(alice!.locator(".players li")).toHaveCount(2);
+
+  // Staying keeps Bob at Alice's table.
+  await bob!.goto(carolLink);
+  const prompt = bob!.getByRole("dialog");
+  await expect(prompt).toContainText(`Join Carol ${tag}’s table instead?`);
+  await expect(prompt.locator(".consequence")).toHaveCount(0);
+  await prompt.getByRole("button", { name: "Stay" }).click();
+  await expect(bob!).toHaveURL(aliceLink);
+  await expect(bob!.locator(".players li")).toHaveCount(2);
+
+  // Switching moves him in one step.
+  await bob!.goto(carolLink);
+  await bob!.getByRole("button", { name: "Switch tables" }).click();
+  await expect(bob!).toHaveURL(carolLink);
+  await expect(bob!.locator(".notice")).toContainText(
+    `You left Alice ${tag}’s table.`,
+  );
+  await expect(carol!.locator(".players li")).toHaveCount(2);
+  await expect(alice!.locator(".players li")).toHaveCount(1);
+
+  // A table that can't seat Alice leaves her own table untouched.
+  await carol!.getByRole("button", { name: "Start game" }).click();
+  await expect(bob!.locator(".hand .card")).toHaveCount(5);
+  await alice!.goto(carolLink);
+  await expect(alice!.getByRole("alert")).toContainText(
+    "That game has already started.",
+  );
+  await alice!.goto("/");
+  await expect(alice!).toHaveURL(aliceLink);
+  await expect(alice!.locator(".lobby")).toBeVisible();
+
+  // Leaving mid-game is called out before it happens.
+  await bob!.goto(aliceLink);
+  await expect(bob!.getByRole("dialog")).toContainText(
+    `Your game with Carol ${tag} will end. No one wins.`,
+  );
+  await bob!.getByRole("button", { name: "Switch anyway" }).click();
+  await expect(bob!).toHaveURL(aliceLink);
+  await expect(alice!.locator(".players li")).toHaveCount(2);
+  await expect(carol!.locator(".lobby")).toBeVisible();
+  for (const tab of [alice, bob, carol]) await tab!.context().close();
 });
 
 test("room code, clipboard confirmation, inline join errors and lobby-only rules", async ({
@@ -451,7 +514,7 @@ test("room code, clipboard confirmation, inline join errors and lobby-only rules
       .fill("missing-" + crypto.randomUUID().slice(0, 8));
     await page.getByRole("button", { name: "Join", exact: true }).click();
     await expect(page.locator(".home [role=alert]")).toContainText(
-      "No open table",
+      "Couldn’t find that table",
     );
     await expect(page).toHaveURL(/\/$/);
     await page.screenshot({ path: "v2/test-results/home-error.png" });
